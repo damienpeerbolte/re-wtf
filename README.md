@@ -111,6 +111,10 @@ The first build downloads the WebView2 SDK from NuGet and checks its checksum.
 | `tests/` | Automated tests and the simulated servers |
 | `include/`, `lib/`, `bin/`, `cmake/`, `share/` | The creact runtime |
 
+## Credits
+
+RE:WTF is made with [**Creact**](https://github.com/getcreact/Creact): a C++ runtime that turns React into a native Windows app, without a browser around it. The interface is written in TypeScript and runs on it; only the text of a mail and the setup program are drawn by something else. Thank you!
+
 ## License
 
 RE:WTF is built on [creact](https://github.com/getcreact/Creact), which is licensed for **noncommercial use only**. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
