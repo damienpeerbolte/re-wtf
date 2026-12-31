@@ -185,6 +185,7 @@ export type AppQueries = {
   "folder/subscribe": {req: {account: number; id: string; on: boolean}; res: object};
   "app/launch": {req: void; res: {mailto: string}};
   "app/defaultMail": {req: void; res: object};
+  "app/registration": {req: {page: "microsoft" | "googleServices" | "googleConsent" | "googleClient"}; res: object}; // opens in the browser
   "attachment/open": {req: {id: number}; res: object};
   "attachment/save": {req: {id: number}; res: {name: string}};
 };

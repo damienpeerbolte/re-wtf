@@ -32,6 +32,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -121,11 +122,29 @@ namespace {
             }
         }
 
+        // The UI names a page and never an address, so it can open nothing but these.
+        static void openRegistration(const std::string &payload, std::function<void(bool, std::string)> done) {
+            static const std::map<std::string, const char *> pages{
+                {"microsoft", "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade/quickStartType~/null/sourceType/Microsoft_AAD_IAM"},
+                {"googleServices", "https://console.cloud.google.com/flows/enableapi?apiid=calendar-json.googleapis.com,people.googleapis.com,tasks.googleapis.com,gmail.googleapis.com"},
+                {"googleConsent", "https://console.cloud.google.com/auth/overview"},
+                {"googleClient", "https://console.cloud.google.com/auth/clients"},
+            };
+            JsonObject request{nullptr};
+            std::string page;
+            if (JsonObject::TryParse(winrt::to_hstring(payload), request)) page = winrt::to_string(request.GetNamedString(L"page", L""));
+            const auto found = pages.find(page);
+            if (found != pages.end() && SDL_OpenURL(found->second)) done(true, "{}");
+            else done(false, R"({"code":"failed","detail":""})");
+        }
+
         void onQuery(std::string name, std::string payload, std::function<void(bool, std::string)> done) override {
             if (name == "app/info") {
                 done(true, R"({"name":"RE:WTF","version":")" APP_VERSION R"("})");
             } else if (name == "app/launch") { // the address this program was started with, once
                 done(true, R"({"mailto":)" + text::json(std::exchange(launch_, "")) + "}");
+            } else if (name == "app/registration") {
+                openRegistration(payload, std::move(done));
             } else if (name == "app/defaultMail") {
                 if (Shell::offerForMail(text::wide(kAppFolder))) done(true, "{}");
                 else done(false, R"({"code":"disk","detail":""})");

@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState, type ReactNode} from "react";
-import type {SignedIn, TestResult} from "../bridge";
+import type {AppQueries, SignedIn, TestResult} from "../bridge";
 import {isAddress, parseAddresses} from "../compose";
 import {ask, failureOf} from "../host";
 import {errorKey, type TextKey} from "../i18n";
+import {MICROSOFT_CLIENT} from "../registrations";
 import {useText} from "../useText";
 import {getState, removeAccount, saveAccount, setView, showToast, useStore} from "../store";
 import type {AccountConfig, Failure, Part, Security, Server, SignInProvider} from "../types";
@@ -126,6 +127,52 @@ function Along({config, onChange, children}: {config: AccountConfig; onChange: (
   );
 }
 
+type Page = AppQueries["app/registration"]["req"]["page"];
+
+// `open` is a page for the browser, `copy` a text to paste there.
+const STEPS: Record<SignInProvider, {text: TextKey; open?: [Page, TextKey]; copy?: string}[]> = {
+  microsoft: [
+    {text: "stepEntra", open: ["microsoft", "openEntra"]},
+    {text: "stepEntraWho"},
+    {text: "stepEntraBack", copy: "http://localhost"},
+    {text: "stepEntraId"},
+  ],
+  google: [
+    {text: "stepGoogleServices", open: ["googleServices", "openGoogleServices"]},
+    {text: "stepGoogleConsent", open: ["googleConsent", "openGoogleConsent"]},
+    {text: "stepGoogleClient", open: ["googleClient", "openGoogleClient"]},
+  ],
+};
+
+function Steps({provider}: {provider: SignInProvider}) {
+  const t = useText();
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const visit = (page: Page) => {
+    setFailed(false);
+    ask("app/registration", {page}).catch(() => setFailed(true));
+  };
+  const copy = (text: string) => {
+    navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => setFailed(true));
+  };
+
+  return (
+    <div className="steps">
+      {STEPS[provider].map(({text, open, copy: value}, index) => (
+        <div key={text} className="step">
+          <span className="step-number">{String(index + 1)}</span>
+          <div className="step-body">
+            <span className="step-text">{t(text)}</span>
+            {open && <div className="setting-options"><Button onClick={() => visit(open[0])}>{t(open[1])}</Button></div>}
+            {value && <div className="setting-options"><Button onClick={() => copy(value)}>{`${t(copied ? "stepCopied" : "stepCopy")} ${value}`}</Button></div>}
+          </div>
+        </div>
+      ))}
+      {failed && <span className="form-hint form-warn">{t("errFailed")}</span>}
+    </div>
+  );
+}
+
 // Signing in happens in the browser, so this app never sees the password.
 function SignIn({id, config, provider, signedIn, stale, onChange, onDone}: {
   id: number | null; config: AccountConfig; provider: SignInProvider; signedIn: SignedIn | null; stale: boolean;
@@ -137,6 +184,9 @@ function SignIn({id, config, provider, signedIn, stale, onChange, onDone}: {
   const [failure, setFailure] = useState<Failure | null>(null);
   const open = useRef(true);
   const client = config.signIn?.client ?? "";
+  const [steps, setSteps] = useState(client === "");
+  const builtIn = provider === "microsoft" ? MICROSOFT_CLIENT : "";
+  const [own, setOwn] = useState(builtIn === "" || client !== builtIn); // a registration of their own
   const known = id !== null && config.signIn !== undefined; // Google's secret is stored already
 
   // Leaving the form also ends the sign-in.
@@ -148,6 +198,13 @@ function SignIn({id, config, provider, signedIn, stale, onChange, onDone}: {
       ask("account/signin/cancel", undefined).catch(() => undefined);
     };
   }, []);
+
+  const switchRegistration = () => {
+    setFailure(null);
+    setSteps(!own);
+    setOwn(!own);
+    onChange({signIn: {provider, client: own ? builtIn : ""}});
+  };
 
   const start = async () => {
     setWaiting(true);
@@ -168,8 +225,14 @@ function SignIn({id, config, provider, signedIn, stale, onChange, onDone}: {
   return (
     <div className="form-part">
       <span className="settings-sub">{t(provider === "google" ? "signInGoogle" : "signInMicrosoft")}</span>
-      <span className="form-hint">{t(provider === "google" ? "clientHintGoogle" : "clientHintMicrosoft")}</span>
-      <Field label={t("clientId")} value={client} onChange={(next) => onChange({signIn: {provider, client: next.trim()}})} />
+      <span className="form-hint">{t(!own ? "signInHint" : provider === "google" ? "clientHintGoogle" : "clientHintMicrosoft")}</span>
+      {own && (
+        <>
+          <div className="setting-options"><Button active={steps} onClick={() => setSteps(!steps)}>{t("stepsHow")}</Button></div>
+          {steps && <Steps provider={provider} />}
+          <Field label={t("clientId")} value={client} onChange={(next) => onChange({signIn: {provider, client: next.trim()}})} />
+        </>
+      )}
       {provider === "google" && <Field label={t("clientSecret")} secret value={secret} placeholder={known ? t("passwordKeep") : undefined} onChange={(next) => setSecret(next.trim())} />}
       {stale && <span className="form-hint form-warn">{t("signInAgain")}</span>}
       {signedIn && <span className="form-hint form-warn">{`${t("signedInAs")} ${signedIn.address}`}</span>}
@@ -184,6 +247,7 @@ function SignIn({id, config, provider, signedIn, stale, onChange, onDone}: {
         {waiting
           ? <Button onClick={() => void ask("account/signin/cancel", undefined)}>{t("cancel")}</Button>
           : <Button kind={signedIn ? "plain" : "main"} disabled={client === "" || (provider === "google" && !known && secret === "")} onClick={() => void start()}>{t("signIn")}</Button>}
+        {builtIn !== "" && !waiting && <Button onClick={switchRegistration}>{t(own ? "builtInClient" : "ownClient")}</Button>}
       </div>
     </div>
   );
@@ -241,9 +305,10 @@ export default function AccountView({id}: {id: number | null}) {
   const address = config.address.trim();
   const parts = config.parts ?? [];
 
-  // Another account may already use the registration at Microsoft or Google.
+  // Another account may already use a registration at Microsoft or Google.
   const chooseSignIn = (service: SignInProvider) => {
-    const client = getState().accounts.find((account) => account.config.signIn?.provider === service)?.config.signIn?.client ?? "";
+    const client = getState().accounts.find((account) => account.config.signIn?.provider === service)?.config.signIn?.client
+      || (service === "microsoft" ? MICROSOFT_CLIENT : "");
     change({address, signIn: {provider: service, client}});
   };
 
@@ -264,7 +329,9 @@ export default function AccountView({id}: {id: number | null}) {
       if (result.provider === "microsoft") chooseSignIn("microsoft");
       else {
         const imap = filled(result.imap, config.imap);
-        const dav = await ask("account/dav", {address, host: imap.host}).catch(() => ({caldav: "", carddav: ""}));
+        // Google's calendar needs the browser sign-in, and its mail server leaves this question hanging.
+        const none = {caldav: "", carddav: ""};
+        const dav = result.provider === "google" ? none : await ask("account/dav", {address, host: imap.host}).catch(() => none);
         setConfig({...config, address, signIn: undefined, imap, smtp: filled(result.smtp, config.smtp), ...dav});
       }
       setStep("servers");

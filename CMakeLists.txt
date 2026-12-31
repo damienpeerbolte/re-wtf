@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rewtf VERSION 0.1.1 LANGUAGES C CXX)
+project(rewtf VERSION 0.1.2 LANGUAGES C CXX)
 
 # The prebuilt SDK is release-only, and creact.hpp passes std:: types across the
 # DLL boundary, so a Debug build (different CRT) would crash.

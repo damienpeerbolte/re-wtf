@@ -57,12 +57,8 @@ To install without a window, use `/silent`. To pick another folder, add `/folder
 
 ### Microsoft and Google accounts
 
-These sign in through your browser and need your own app registration:
-
-- **Microsoft:** register a mobile and desktop app in Microsoft Entra with the redirect URI `http://localhost`, then enter its client ID in RE:WTF.
-- **Google:** create a Google Cloud project with the Calendar, People and Tasks APIs and a desktop OAuth client, then enter its client ID and secret in RE:WTF.
-
-Gmail also works with an app password, for mail only.
+- **Microsoft:** enter your address and choose **Sign in with your browser**. To use your own registration in Microsoft Entra instead, choose **Use my own registration** and follow the steps in the app.
+- **Google:** use an app password for mail only. For calendar, contacts and tasks too, create a Google Cloud project with the Calendar, People and Tasks APIs and a desktop OAuth client, then enter its client ID and secret in RE:WTF.
 
 ## Shortcuts
 
