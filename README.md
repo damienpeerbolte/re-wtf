@@ -40,9 +40,8 @@
 | **The rest** | Contacts, tasks, notes, shared mailboxes, S/MIME and read aloud. |
 | **Looks** | Four themes: Acid, Blackout, Toxic Pink and a light one. English and Dutch. |
 
-And three things for bad days:
+And two things for bad days:
 
-- **Fuck it:** archives everything older than a period you pick. You see what goes first, and you can undo it.
 - **Inbox zero:** deals with your mail one at a time, using only the keyboard.
 - **Panic:** `F12` blurs the whole window.
 
