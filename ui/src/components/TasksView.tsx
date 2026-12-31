@@ -5,7 +5,8 @@ import {ask, failureOf} from "../host";
 import {dayLabel, errorKey, type TextKey} from "../i18n";
 import {openMenu} from "../menu";
 import {canChange, changeTask, colorOfCollection, newTask, ofKind, saveTask, usePlanner} from "../planner";
-import {changeSettings, getState, setPending, showFailure, useStore} from "../store";
+import {taskCard} from "../projects";
+import {changeSettings, getState, setDialog, setPending, showFailure, showToast, useStore} from "../store";
 import type {Collection, Failure, Task, TaskFields} from "../types";
 import {useText} from "../useText";
 import Button from "./Button";
@@ -42,8 +43,16 @@ export default function TasksView() {
   const [name, setName] = useState<string | null>(null);
   const collections = ofKind(planner?.collections ?? [], "tasks");
   const target = collections.find((one) => one.id === list && canChange(one)) ?? collections.find(canChange);
+  const tasks = planner?.tasks ?? [];
   const mine = picked.day === today ? picked.tasks : [];
 
+  useEffect(() => {
+    if (!planner || pending?.taskId === undefined) return;
+    setPending(null);
+    const task = tasks.find(({id}) => id === pending.taskId);
+    if (task) setEditing({id: task.id, collection: task.collection, task});
+    else showToast("cardGone");
+  }, [planner, pending]);
   useEffect(() => {
     if (!planner || !pending?.task || !target) return;
     setPending(null);
@@ -58,7 +67,6 @@ export default function TasksView() {
     if (which === "scheduled") return task.due > 0;
     return which === "allTasks" || task.starred;
   };
-  const tasks = planner?.tasks ?? [];
   const shown = tasks.filter((task) => inList(task, list))
     .sort((a, b) => Number(a.done) - Number(b.done) || (a.due || Infinity) - (b.due || Infinity) || Number(b.starred) - Number(a.starred) || a.title.localeCompare(b.title));
 
@@ -103,6 +111,7 @@ export default function TasksView() {
                 canChange(source) && {text: task.done ? "taskAgain" : "taskReady", run: () => void changeTask(task, {done: !task.done})},
                 canChange(source) && {text: task.starred ? "unstar" : "star", run: () => void changeTask(task, {starred: !task.starred})},
                 !task.done && {text: mine.includes(task.id) ? "notMyDay" : "toMyDay", run: () => togglePick(task.id)},
+                {text: "addToProject", run: () => setDialog({kind: "project", cards: [taskCard(task)]})},
                 "line",
                 canChange(source) && {text: "doDelete", hot: true, sure: true, run: () => void ask("planner/remove", {id: task.id}).catch(showFailure)},
               ])}>

@@ -3,6 +3,7 @@ const two = (value: number) => String(value).padStart(2, "0");
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
 
 export function addDays(time: number, days: number): number {
   const date = new Date(time);

@@ -7,7 +7,7 @@ import {searchTest} from "./query";
 import {getMail, UNIFIED, type Filter, type List, type Sort} from "./mailbox";
 import type {Country} from "./holidays";
 import type {ThemeId} from "./themes";
-import type {ContactFields, EventFields, Reminder, TaskFields, Account, AccountConfig, AccountStatus, Category, Color, Folder, FolderKind, Mail, ListItem, MailChange, PlannerStatus, OutboxItem, Snippet, Verdict} from "./types";
+import type {ContactFields, EventFields, Reminder, TaskFields, Account, AccountConfig, AccountStatus, Category, Color, Folder, FolderKind, Mail, ListItem, MailChange, PlannerStatus, OutboxItem, Snippet, Verdict, NewCard} from "./types";
 
 export type Pane = "right" | "bottom" | "off";
 export type KeyStyle = "outlook" | "gmail" | "vim";
@@ -18,9 +18,11 @@ export type Settings = {
   effects: Effects;
   tone: Tone;
   readFocus: boolean; // aloud
+  wtf: boolean; // score how absurd a mail is
   lang: Lang;
   density: "compact" | "roomy";
   pane: Pane;
+  treeWidth: number;
   listWidth: number;
   listHeight: number;
   threads: boolean; // group mail by conversation
@@ -62,16 +64,18 @@ export type Dialog =
   | {kind: "server"; account: number}
   | {kind: "source" | "recall"; id: number}
   | {kind: "transfer"; folder: string}
+  | {kind: "project"; cards: readonly NewCard[]}
+  | {kind: "projectName"; id: number}
   | {kind: "move" | "copy" | "labels" | "snooze" | "broom" | "steps" | "more"};
 
 export type Toast = {id: number; text: TextKey; detail?: string; canUndo: boolean; action?: {text: TextKey; run: () => void; ms: number}};
 
 export type CalendarMode = "day" | "work" | "week" | "month" | "list";
 // What the calendar, people or tasks open with: something new, for example made from a mail.
-export type Pending = {event?: Partial<EventFields>; task?: Partial<TaskFields>; contact?: Partial<ContactFields>; at?: number};
+export type Pending = {event?: Partial<EventFields>; task?: Partial<TaskFields>; contact?: Partial<ContactFields>; at?: number; taskId?: number; noteId?: number};
 
 export type PlannerView = "calendar" | "people" | "tasks";
-export type View = "mail" | "settings" | "account" | "compose" | "outbox" | "snippet" | "organize" | "notes" | PlannerView;
+export type View = "mail" | "settings" | "account" | "compose" | "outbox" | "snippet" | "organize" | "notes" | "projects" | "receipts" | "wrapped" | PlannerView;
 
 type State = {
   settings: Settings;
@@ -123,9 +127,11 @@ export const defaults: Settings = {
   effects: "mid",
   tone: "raw",
   readFocus: false,
+  wtf: true,
   lang: DEFAULT_LANG,
   density: "roomy",
   pane: "right",
+  treeWidth: 234,
   listWidth: 430,
   listHeight: 340,
   threads: true,

@@ -441,7 +441,7 @@ def test_upgrade(folder):
     for name in ("refs", "labels", "server_labels", "thread", "bulk", "deleted", "snoozed", "mentioned"):
         database.execute(f"ALTER TABLE mails DROP COLUMN {name}")
     database.execute("ALTER TABLE folders DROP COLUMN delimiter")
-    for name in ("inference_state", "inference", "alarms", "lists", "verdicts", "ignored", "replied", "box_seen", "box_mails", "box_folders", "headers", "outbox_files", "outbox", "snippets", "people", "threads", "categories", "focus_senders", "items", "collections"):
+    for name in ("receipts", "inference_state", "inference", "alarms", "lists", "verdicts", "ignored", "replied", "box_seen", "box_mails", "box_folders", "headers", "outbox_files", "outbox", "snippets", "people", "threads", "categories", "focus_senders", "items", "collections"):
         database.execute(f"DROP TABLE {name}")
     database.execute("CREATE INDEX mails_pending ON mails(account) WHERE folder <> server_folder")
     database.execute("PRAGMA user_version = 1")
@@ -969,8 +969,9 @@ def test_microsoft_sorting(folder):
     provider.no_sorting = False
     engine.ask("sync/now")
     until(lambda: places() == {"One": 1, "Two": 2, "Three": 0})
-    until(lambda: len(provider.sorting_asked) == 3)
-    assert "inferenceClassification" in provider.sorting_asked[0]["$select"]
+    # A round for new mail may ask once more, so the count can be higher.
+    until(lambda: len(provider.sorting_asked) >= 3)
+    assert "inferenceClassification" in provider.sorting_asked[0]["$select"] and provider.sorting_asked[1:3] == [{"at": "1"}, {"at": "2"}]
     server.add("INBOX", "Later", message_id="<Later@x>")
     until(lambda: places().get("Later") == 2)
 
@@ -978,7 +979,8 @@ def test_microsoft_sorting(folder):
     provider.sorting += [{"id": "rTwo", "inferenceClassification": "focused"}, {"id": "rOne", "@removed": {"reason": "deleted"}}]
     engine.ask("sync/now")
     until(lambda: places()["Two"] == 1)
-    until(lambda: provider.sorting_asked[-1] == {"at": "4"})
+    until(lambda: {"at": "4"} in provider.sorting_asked)
+    assert all("at" in asked for asked in provider.sorting_asked[1:])
     engine.close()
 
     # Kept, and asked again from the start when the server forgot.
@@ -1281,6 +1283,24 @@ def test_server_filters(folder):
     assert engine.ask("organize/server", {"account": account}, ok=False)["code"] == "occupied"
     assert server.active == "mine"
     engine.close()
+
+
+def test_receipts(folder):
+    """Invoices and tickets are found, corrected by hand and stay that way."""
+    server, engine = setup(folder)
+    server.add("INBOX", "Invoice 2026-14", text="Dear customer,\nTotal: EUR 1.234,50\nThank you.")
+    server.add("INBOX", "Lunch", text="Shall we have lunch?")
+    engine.ask("account/save", {"config": config(server), "password": server.password})
+    ready(engine)
+    mails = engine.inside("INBOX")
+    until(lambda: not engine.ask("receipts/scan", None)["more"])
+    load = lambda: {one["mail"]: one for one in engine.ask("receipts/load", None)["receipts"]}
+    invoice, lunch = mails["Invoice 2026-14"]["id"], mails["Lunch"]["id"]
+    assert load() == {invoice: {"mail": invoice, "kind": "invoice", "cents": 123450, "currency": "EUR"}}, load()
+    engine.ask("receipts/change", {"mail": invoice, "kind": "", "cents": -1, "currency": ""})
+    engine.ask("receipts/change", {"mail": lunch, "kind": "receipt", "cents": 1250, "currency": "EUR"})
+    engine.ask("receipts/scan", None)
+    assert load() == {lunch: {"mail": lunch, "kind": "receipt", "cents": 1250, "currency": "EUR"}}, load()
 
 
 def test_transfer(folder):

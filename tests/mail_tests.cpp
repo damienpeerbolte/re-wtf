@@ -8,6 +8,7 @@
 #include "imap.h"
 #include "compose.h"
 #include "mime.h"
+#include "receipts.h"
 #include "smime.h"
 #include "stream.h"
 #include "store.h"
@@ -253,6 +254,31 @@ namespace {
         }
     }
 
+    void testReceipts() {
+        const auto look = [](const char *subject, const char *text, bool bulk = true, bool attachments = false) {
+            Mail mail;
+            mail.subject = subject;
+            mail.bulk = bulk;
+            mail.attachments = attachments;
+            const auto found = receipts::read(mail, text);
+            return found ? found->kind + " " + std::to_string(found->cents) + found->currency : std::string("-");
+        };
+        SAME(look("Uw energiefactuur", "Subtotaal \xE2\x82\xAC 1.000,00\nBTW \xE2\x82\xAC 234,56\nTotaal \xE2\x82\xAC 1.234,56"), "invoice 123456EUR");
+        SAME(look("Invoice 2026-17", "See the file.", false, true), "invoice -1");
+        SAME(look("Invoice 2026-17", "Total\n$1,234.50\nTax\n$99.00"), "invoice 123450USD");
+        SAME(look("Your receipt from Shop", "Item 1 x \xC2\xA3" "5\nTotal: 12.00 GBP"), "receipt 1200GBP");
+        SAME(look("Je bestelling", "Totaal incl. btw: EUR 20,00"), "receipt 2000EUR");
+        SAME(look("Your e-ticket", "Seat 12A"), "ticket -1");
+        SAME(look("Ticket #1234: printer broken", "It still jams.", false), "-");
+        SAME(look("Je pakket is onderweg", "Morgen bezorgd"), "parcel -1");
+        SAME(look("Your parcel is on its way", "Track it here.", false), "parcel -1");
+        SAME(look("The package deal", "Shall we?", false), "-");
+        SAME(look("Re: Invoice 2026-17", "Total $10.00", false), "-");
+        SAME(look("In order to win", "Now only $10.00"), "-");
+        SAME(look("Lunch?", "It was 12 euro"), "-");
+        SAME(look("Invoice", "Total $99999999999999999999.00"), "invoice -1");
+    }
+
     void testStore(const std::string &path) {
         {
             Store store(path);
@@ -463,6 +489,7 @@ int main(int argc, char **argv) {
     testImap();
     testIcs();
     testUrl();
+    testReceipts();
     try {
         testSmime();
     } catch (const NetError &error) {

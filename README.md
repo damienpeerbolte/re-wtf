@@ -38,6 +38,10 @@
 | **Automation** | Rules, Gmail filters, quick steps, out of office replies and unsubscribing from newsletters. |
 | **Calendar** | Day, week, month and list views, invitations, recurring events, reminders, holidays, free/busy and meeting rooms. |
 | **The rest** | Contacts with photos, tasks, notes, shared mailboxes, PST import, S/MIME with a check for revoked certificates, and read aloud for mail and for the button or field you are on. |
+| **Projects** | A board per project with mails, attachments, appointments, tasks and notes from every account. Drag the cards along. |
+| **Receipts drawer** | Finds invoices, receipts, tickets and parcels in your mail, adds up the amounts and saves them for Excel. |
+| **Mail Wrapped** | Your year in mail: who you mail most, your slowest reply and your worst Monday. |
+| **WTF meter** | Scores how absurd a mail is, from its words alone, on your own computer. Turn it off in **Settings > Look**. |
 | **Looks** | Four themes: Acid, Blackout, Toxic Pink and a light one. English and Dutch. |
 
 And two things for bad days:
@@ -70,7 +74,7 @@ To install without a window, use `/silent`. To pick another folder, add `/folder
 | `Delete` | Delete | `Ctrl+Z` | Undo |
 | `F5` or `F9` | Refresh | `Ctrl+Shift+S` | Snooze |
 | `Ctrl+Shift+Z` | Inbox zero | `F12` | Panic |
-| `Ctrl+1` to `Ctrl+5` | Mail, calendar, people, tasks, notes | `Ctrl+,` | Settings |
+| `Ctrl+1` to `Ctrl+7` | Mail, calendar, people, tasks, notes, projects, receipts | `Ctrl+,` | Settings |
 
 The full list is in Settings, where you can also turn on extra Gmail or Vim style keys.
 

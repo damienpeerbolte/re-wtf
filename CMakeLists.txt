@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rewtf VERSION 0.2.0 LANGUAGES C CXX)
+project(rewtf VERSION 0.3.0 LANGUAGES C CXX)
 
 # The prebuilt SDK is release-only, and creact.hpp passes std:: types across the
 # DLL boundary, so a Debug build (different CRT) would crash.
@@ -27,7 +27,7 @@ FetchContent_MakeAvailable(webview2)
 # Accounts, synchronisation and the local mail database. Knows nothing about the UI.
 add_library(mail STATIC
         host/mail/account_sync.cpp host/mail/compose.cpp host/mail/outbox.cpp host/mail/dav.cpp host/mail/discovery.cpp host/mail/engine.cpp host/mail/http.cpp host/mail/ics.cpp host/mail/imap.cpp
-        host/mail/mail_json.cpp host/mail/mime.cpp host/mail/secret.cpp host/mail/oauth.cpp host/mail/organizer.cpp host/mail/pop3.cpp host/mail/sieve.cpp host/mail/planner_sync.cpp host/mail/planner.cpp host/mail/contact_files.cpp host/mail/pst.cpp host/mail/services.cpp host/mail/smime.cpp host/mail/smtp.cpp
+        host/mail/mail_json.cpp host/mail/mime.cpp host/mail/secret.cpp host/mail/oauth.cpp host/mail/organizer.cpp host/mail/pop3.cpp host/mail/sieve.cpp host/mail/planner_sync.cpp host/mail/planner.cpp host/mail/contact_files.cpp host/mail/pst.cpp host/mail/receipts.cpp host/mail/services.cpp host/mail/smime.cpp host/mail/smtp.cpp
         host/mail/store.cpp host/mail/stream.cpp host/mail/text.cpp)
 target_compile_features(mail PUBLIC cxx_std_20)
 target_compile_definitions(mail PRIVATE UNICODE PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)

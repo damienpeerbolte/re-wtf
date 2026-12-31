@@ -1,5 +1,5 @@
 import {useBridge, type CrBridge} from "@getcreact/creact";
-import type {GmailFilter, Named, Room, Answer, Busy, ContactFields, DirectoryPerson, EventFields, Invitation, InviteWords, Part, PlannerItem, Reminder, TaskFields, Address, ListItem, ListKind, Verdict, Verdicts, DraftContent, DraftFile, MailHeader, OpenDraft, OutboxItem, Snippet, Account, AccountConfig, AccountStatus, Category, Color, Failure, FocusSender, Folder, Mail, MailBody, SecureBody, MailChange, Planner, PlannerStatus, Server} from "./types";
+import type {GmailFilter, Named, Room, Answer, Busy, ContactFields, DirectoryPerson, EventFields, Invitation, InviteWords, Part, PlannerItem, Reminder, TaskFields, Address, ListItem, ListKind, Verdict, Verdicts, DraftContent, DraftFile, MailHeader, OpenDraft, OutboxItem, Snippet, Account, AccountConfig, AccountStatus, Category, Color, Failure, FocusSender, Folder, Mail, MailBody, SecureBody, MailChange, Planner, PlannerStatus, Server, Receipt, ReceiptKind} from "./types";
 
 // Messages between React and the C++ host. Keep in sync with AppRouter in host/main.cpp
 // and with host/mail/engine.cpp. Sizes are in UI pixels.
@@ -182,6 +182,9 @@ export type AppQueries = {
   "snippet/save": {req: Omit<Snippet, "id"> & {id?: number}; res: Snippet[]};
   "snippet/remove": {req: {id: number}; res: Snippet[]};
   "mail/body": {req: {id: number}; res: MailBody};
+  "receipts/scan": {req: void; res: {more: boolean}};
+  "receipts/load": {req: void; res: {receipts: Receipt[]}};
+  "receipts/change": {req: Omit<Receipt, "kind"> & {kind: ReceiptKind | ""}; res: object};
   "organize/load": {req: void; res: {lists: ListItem[]; verdicts: Verdicts; ignored: number[]}};
   "organize/save": {req: {kind: ListKind; id?: number; data: ListItem["data"]}; res: {id: number}};
   "organize/remove": {req: {id: number}; res: object};

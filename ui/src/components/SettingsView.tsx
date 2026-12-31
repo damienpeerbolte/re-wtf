@@ -1,10 +1,11 @@
 import {useEffect, useState} from "react";
-import type {ReactNode} from "react";
+import type {ComponentType, ReactNode} from "react";
 import {editSnippet, removeSnippet} from "../compose";
 import {commands} from "../commands";
 import {languages, type Lang, type TextKey} from "../i18n";
 import {useText} from "../useText";
 import {ask} from "../host";
+import {dispatch} from "../mailWindow";
 import {statusText} from "../names";
 import {changeSettings, editAccount, raiseAccount, setView, showFailure, useStore, type Settings} from "../store";
 import {isZone} from "../dates";
@@ -152,7 +153,6 @@ function Notifications() {
 
   return (
     <>
-      <span className="settings-sub">{t("notifications")}</span>
       <Choice name="notify" title={t("notifications")} options={[[true, t("on")], [false, t("off")]]} />
       <Choice name="sound" title={t("sound")} options={[[true, t("on")], [false, t("off")]]} />
       <div className="setting">
@@ -185,6 +185,8 @@ function Notifications() {
   );
 }
 
+const CREACT = "https://github.com/getcreact/Creact";
+
 function About() {
   const t = useText();
   const [version, setVersion] = useState("");
@@ -194,9 +196,12 @@ function About() {
 
   return (
     <>
-      <span className="settings-sub">{t("about")}</span>
       <img className="about" src="banner.png" />
       {version !== "" && <span className="about-version">{`RE:WTF ${version}`}</span>}
+      <div className="about-powered">
+        <span>Powered by</span>
+        <Button onClick={() => dispatch({type: "link/open", url: CREACT})}>Creact</Button>
+      </div>
     </>
   );
 }
@@ -205,52 +210,91 @@ const LANGUAGES = (Object.keys(languages) as Lang[]).map((lang) => [lang, langua
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SettingsView() {
+function Mails() {
   const t = useText();
 
   return (
-    <div className="settings">
-      <div className="settings-head">
-        <span className="list-title">{t("settings")}</span>
-        <Button keys="Esc" onClick={() => setView("mail")}>{t("back")}</Button>
-      </div>
-      <span className="settings-sub">{t("accounts")}</span>
-      <Accounts />
-      <span className="settings-sub">{t("mails")}</span>
+    <>
       <Choice name="threads" title={t("conversations")} options={[[true, t("grouped")], [false, t("separate")]]} />
       <Choice name="inboxOpens" title={t("inboxOpens")} options={[["outlook", t("focusedOutlook")], ["all", t("all")], ["focused", t("focused")]]} />
       <div className="setting">
         <span className="setting-title">{t("organize")}</span>
         <div className="setting-options"><Button onClick={() => setView("organize")}>{t("open")}</Button></div>
       </div>
-      <Notifications />
-      <span className="settings-sub">{t("calendar")}</span>
+    </>
+  );
+}
+
+function Calendar() {
+  const t = useText();
+
+  return (
+    <>
       <Choice name="weekStart" title={t("weekStarts")} options={[[1, t("monday")], [0, t("sunday")]]} />
       <Choice name="weekNumbers" title={t("weekNumbers")} options={[[true, t("on")], [false, t("off")]]} />
       <WorkHours />
       <Choice name="defaultAlarm" title={t("remind")} options={[[-1, t("off")], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 h"], [24 * 60, "1 d"]]} />
       <Choice name="holidays" title={t("holidays")} options={[["", t("off")], ...COUNTRIES.map((country) => [country, country] as const)]} />
       <SecondZone />
-      <span className="settings-sub">{t("writing")}</span>
+    </>
+  );
+}
+
+function Writing() {
+  const t = useText();
+
+  return (
+    <>
       <Choice name="undoSend" title={t("undoSend")} options={[[0, t("off")], [5, "5 s"], [10, "10 s"], [30, "30 s"]]} />
       <Choice name="plainText" title={t("newMailAs")} options={[[false, t("formatted")], [true, t("plainText")]]} />
       <Choice name="spelling" title={t("spelling")} options={[[true, t("on")], [false, t("off")]]} />
       <Choice name="warnOutside" title={t("warnOutside")} options={[[true, t("on")], [false, t("off")]]} />
       <Snippets />
-      <span className="settings-sub">{t("categories")}</span>
-      <Categories />
-      <span className="settings-sub">{t("look")}</span>
+    </>
+  );
+}
+
+function Look() {
+  const t = useText();
+
+  return (
+    <>
       <Choice name="theme" title={t("theme")} options={[["acid", t("acid")], ["blackout", t("blackout")], ["pink", t("pink")], ["light", t("light")]]} />
       <Choice name="effects" title={t("effects")} options={[["off", t("effectsOff")], ["mid", t("effectsMid")], ["full", t("effectsFull")]]} />
       {reducedMotion() && <span className="setting-note">{t("reducedMotion")}</span>}
       <Choice name="tone" title={t("tone")} options={[["raw", t("raw")], ["clean", t("clean")]]} />
+      <Choice name="wtf" title={t("wtfMeter")} options={[[true, t("on")], [false, t("off")]]} />
+      <span className="setting-note">{t("wtfHint")}</span>
       <Choice name="lang" title={t("language")} options={LANGUAGES} />
       <Choice name="readFocus" title={t("readFocus")} options={[[false, t("off")], [true, t("on")]]} />
       <span className="setting-note">{t("readFocusHint")}</span>
       <Choice name="density" title={t("density")} options={[["compact", t("compact")], ["roomy", t("roomy")]]} />
       <Choice name="pane" title={t("pane")} options={[["right", t("right")], ["bottom", t("bottom")], ["off", t("off")]]} />
+    </>
+  );
+}
 
-      <span className="settings-sub">{t("backup")}</span>
+function Shortcuts() {
+  const t = useText();
+
+  return (
+    <>
+      <Choice name="keys" title={t("extraKeys")} options={[["outlook", t("off")], ["gmail", "Gmail"], ["vim", "Vim"]]} />
+      <div className="shortcuts">
+        {LIST_SHORTCUTS.map(([text, keys]) => <Shortcut key={text} text={t(text)}>{keys}</Shortcut>)}
+        {commands.filter((command) => command.keys).map((command) => (
+          <Shortcut key={command.text} text={t(command.text)}>{command.keys!.split(" ").join(" / ")}</Shortcut>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Backup() {
+  const t = useText();
+
+  return (
+    <>
       <div className="setting">
         <span className="setting-title">{t("settings")}</span>
         <div className="setting-options">
@@ -259,16 +303,42 @@ export default function SettingsView() {
         </div>
       </div>
       <span className="setting-note">{t("backupHint")}</span>
+    </>
+  );
+}
 
-      <span className="settings-sub">{t("shortcuts")}</span>
-      <Choice name="keys" title={t("extraKeys")} options={[["outlook", t("off")], ["gmail", "Gmail"], ["vim", "Vim"]]} />
-      <div className="shortcuts">
-        {LIST_SHORTCUTS.map(([text, keys]) => <Shortcut key={text} text={t(text)}>{keys}</Shortcut>)}
-        {commands.filter((command) => command.keys).map((command) => (
-          <Shortcut key={command.text} text={t(command.text)}>{command.keys!.split(" ").join(" / ")}</Shortcut>
+const SECTIONS = {
+  accounts: Accounts, mails: Mails, writing: Writing, categories: Categories, notifications: Notifications, calendar: Calendar,
+  look: Look, shortcuts: Shortcuts, backup: Backup, about: About,
+} satisfies Partial<Record<TextKey, ComponentType>>;
+type Section = keyof typeof SECTIONS;
+
+let last: Section = "accounts"; // where the user was, for coming back from an account
+
+export default function SettingsView() {
+  const t = useText();
+  const [section, setSection] = useState(last);
+  const Page = SECTIONS[section];
+  const open = (next: Section) => {
+    last = next;
+    setSection(next);
+  };
+
+  return (
+    <div className="settings-page">
+      <div className="settings-menu">
+        <span className="settings-menu-title">{t("settings")}</span>
+        {(Object.keys(SECTIONS) as Section[]).map((entry) => (
+          <button key={entry} className={`settings-link${entry === section ? " active" : ""}`} onClick={() => open(entry)}><span>{t(entry)}</span></button>
         ))}
       </div>
-      <About />
+      <div key={section} className="settings">
+        <div className="settings-head">
+          <span className="list-title">{t(section)}</span>
+          <Button keys="Esc" onClick={() => setView("mail")}>{t("back")}</Button>
+        </div>
+        <Page />
+      </div>
     </div>
   );
 }

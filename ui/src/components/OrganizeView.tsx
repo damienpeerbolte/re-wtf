@@ -11,7 +11,7 @@ import Field, {Row} from "./Field";
 import Options from "./Options";
 import Select from "./Select";
 
-type OrderKind = Exclude<ListKind, "note">;
+type OrderKind = Exclude<ListKind, "note" | "project">;
 type Draft = {[K in OrderKind]: {kind: K; id?: number; data: ListData[K]}}[OrderKind];
 type FormProps<K extends OrderKind> = {data: ListData[K]; onChange: (data: ListData[K]) => void};
 

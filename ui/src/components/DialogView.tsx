@@ -10,7 +10,8 @@ import {accountName, accountOf, folderName, folderTree} from "../names";
 import {askErase, copyTo, erase, getState, moveTo, openFolder, setDialog, setView, targets, toggleFavorite, toggleLabel, showFailure, showToast, useStore, type Dialog} from "../store";
 import {listOf, parseTime, runStep, saveItem, snooze, snoozeTimes, sweep, sweepable, blockSenders, cleanThread, ignoreThread, trustSenders, type Broom} from "../organizer";
 import {fileSize} from "../names";
-import type {Folder, MailHeader} from "../types";
+import {addCards, newProject, projectsOf, saveProject} from "../projects";
+import type {Folder, MailHeader, NewCard} from "../types";
 import Options from "./Options";
 import {useNodeRect} from "../useNodeRect";
 import Button from "./Button";
@@ -108,7 +109,7 @@ function NameForm({title, start, hint = "folderNameHint", work}: {title: string;
 type Option = {id: string; label: string; depth: number};
 
 // A list of folders to pick from; typing narrows it down.
-function Picker({title, options, problem, onPick}: {title: string; options: Option[]; problem?: TextKey | null; onPick: (id: string) => void}) {
+function Picker({title, options, problem, hint = "pickFolder", onPick}: {title: string; hint?: TextKey; options: Option[]; problem?: TextKey | null; onPick: (id: string) => void}) {
   const t = useText();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -125,7 +126,7 @@ function Picker({title, options, problem, onPick}: {title: string; options: Opti
         className="palette-input"
         ref={input}
         value={query}
-        placeholder={t("pickFolder")}
+        placeholder={t(hint)}
         onChange={(event) => {
           setQuery(event.target.value ?? "");
           setIndex(0);
@@ -225,6 +226,26 @@ function MoveMail({copy}: {copy: boolean}) {
         close();
         moveTo(folder);
       }}
+    />
+  );
+}
+
+function PickProject({cards}: {cards: readonly NewCard[]}) {
+  const t = useText();
+  const {problem, run} = useWork();
+  const [fresh, setFresh] = useState(false);
+  const projects = projectsOf();
+  if (fresh || projects.length === 0) {
+    return <NameForm title={t("newProject")} start="" hint="name" work={async (name) => addCards(await newProject(name), cards)} />;
+  }
+
+  return (
+    <Picker
+      title={t("addToProject")}
+      hint="pickProject"
+      problem={problem}
+      options={[...projects.map(({id, data}) => ({id: String(id), label: data.name, depth: 0})), {id: "", label: `+ ${t("newProject")}`, depth: 0}]}
+      onPick={(id) => (id === "" ? setFresh(true) : run(() => addCards(Number(id), cards)))}
     />
   );
 }
@@ -455,6 +476,12 @@ export default function DialogView({dialog}: {dialog: Dialog}) {
   const folders = useStore((state) => state.folders);
 
   if (dialog.kind === "move" || dialog.kind === "copy") return <MoveMail copy={dialog.kind === "copy"} />;
+  if (dialog.kind === "project") return <PickProject cards={dialog.cards} />;
+  if (dialog.kind === "projectName") {
+    const project = projectsOf().find(({id}) => id === dialog.id);
+
+    return project ? <NameForm title={t("rename")} start={project.data.name} hint="name" work={(name) => saveProject(project.id, {...project.data, name})} /> : null;
+  }
   if (dialog.kind === "labels") return <LabelMail />;
   if (dialog.kind === "snooze") return <Snooze />;
   if (dialog.kind === "steps") return <Steps />;

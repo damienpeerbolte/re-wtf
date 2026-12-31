@@ -161,6 +161,13 @@ namespace {
         PRAGMA user_version = 8;
     )";
 
+    // What each mail is according to the receipts drawer. An empty kind: looked at, nothing found.
+    constexpr const char *kSchema9 = R"(
+        CREATE TABLE receipts(mail INTEGER PRIMARY KEY REFERENCES mails ON DELETE CASCADE,
+            kind TEXT NOT NULL, cents INTEGER NOT NULL, currency TEXT NOT NULL);
+        PRAGMA user_version = 9;
+    )";
+
     constexpr const char *kMailColumns =
         "id, account, folder, server_folder, uid, message_id, subject, from_name, from_address, recipients, preview, "
         "date, unread, flagged, pinned, server_unread, server_flagged, to_me, attachments, has_body, signals, "
@@ -232,7 +239,7 @@ Store::Store(const std::string &path) {
     version.next();
     const int64_t found = version.number(0);
     version.next();
-    if (found < 8) {
+    if (found < 9) {
         Transaction transaction(db_);
         if (found < 1) run(kSchema);
         if (found < 2) run(kSchema2);
@@ -241,7 +248,8 @@ Store::Store(const std::string &path) {
         if (found < 5) run(kSchema5);
         if (found < 6) run(kSchema6);
         if (found < 7) run(kSchema7);
-        run(kSchema8);
+        if (found < 8) run(kSchema8);
+        run(kSchema9);
         transaction.done();
     }
 }

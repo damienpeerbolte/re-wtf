@@ -7,6 +7,7 @@ import FolderTree from "./components/FolderTree";
 import AccountView from "./components/AccountView";
 import MailView from "./components/MailView";
 import Menu from "./components/Menu";
+import Splitter from "./components/Splitter";
 import Palette from "./components/Palette";
 import Panic from "./components/Panic";
 import CalendarView from "./components/CalendarView";
@@ -19,6 +20,9 @@ import TopBar from "./components/TopBar";
 import WindowButtons from "./components/WindowButtons";
 import ComposeView from "./components/ComposeView";
 import NotesView from "./components/NotesView";
+import ProjectsView from "./components/ProjectsView";
+import ReceiptsView from "./components/ReceiptsView";
+import WrappedView from "./components/WrappedView";
 import OrganizeView from "./components/OrganizeView";
 import OutboxView from "./components/OutboxView";
 import SnippetView from "./components/SnippetView";
@@ -29,12 +33,27 @@ import * as mailWindow from "./mailWindow";
 import {closeMenu} from "./menu";
 import {generalMenu, textMenu, webMenu} from "./menus";
 import {clicked, openLaunchLink, updateTray} from "./notifier";
-import {load, receive, setPalette, setReminders, useStore} from "./store";
+import {changeSettings, defaults, load, receive, setPalette, setReminders, useStore} from "./store";
 import {UNIFIED} from "./mailbox";
 import {loadZones} from "./planner";
 import {useSpokenFocus} from "./speech";
 import {themes} from "./themes";
 import * as titleBar from "./titleBar";
+
+const TREE = {min: 170, max: 560, rest: 640}; // rest: for the screen next to it
+
+function TreeSplitter() {
+  const {treeWidth, listWidth, pane} = useStore((state) => state.settings);
+  const mail = useStore((state) => state.view === "mail" && !state.zero);
+  const rest = mail && pane === "right" ? listWidth + 324 : TREE.rest;
+
+  return (
+    <Splitter
+      pane="right" size={treeWidth} usual={defaults.treeWidth} onSize={(size) => changeSettings({treeWidth: size})}
+      range={() => [TREE.min, Math.max(TREE.min, Math.min(TREE.max, window.innerWidth - rest))]}
+    />
+  );
+}
 
 export default function App() {
   const bridge = useApp();
@@ -118,6 +137,7 @@ export default function App() {
       <Reminders />
       <div className="body">
         <FolderTree />
+        <TreeSplitter />
         {view === "settings" && <SettingsView />}
         {view === "account" && <AccountView key={editing ?? "new"} id={editing} />}
         {view === "calendar" && <CalendarView />}
@@ -126,6 +146,9 @@ export default function App() {
         {view === "compose" && <ComposeView webViewOk={webViewOk} />}
         {view === "snippet" && <SnippetView />}
         {view === "notes" && <NotesView />}
+        {view === "projects" && <ProjectsView />}
+        {view === "receipts" && <ReceiptsView />}
+        {view === "wrapped" && <WrappedView />}
         {view === "organize" && <OrganizeView />}
         {view === "outbox" && <OutboxView />}
         {view === "mail" && <MailView webViewOk={webViewOk} />}

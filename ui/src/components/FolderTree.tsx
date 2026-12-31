@@ -72,10 +72,10 @@ export default function FolderTree() {
     });
   };
 
-  if (accounts.length === 0) return <div className="tree" />;
+  if (accounts.length === 0) return <div className="tree" style={{width: settings.treeWidth}} />;
 
   return (
-    <div className="tree">
+    <div className="tree" style={{width: settings.treeWidth}}>
       <div className="tree-write"><Button kind="main" keys="Ctrl+N" onClick={() => writeMail()}>{t("writeMail")}</Button></div>
       <Item id={UNIFIED} name={t("unified")} />
       <Item id={SNOOZED} name={t("snoozed")} />
@@ -85,7 +85,7 @@ export default function FolderTree() {
           {open > 0 && <span className="folder-count">{formatCount(open, lang)}</span>}
         </button>
       </div>
-      {(["calendar", "people", "tasks", "notes"] as const).map((place) => (
+      {(["calendar", "people", "tasks", "notes", "projects", "receipts", "wrapped"] as const).map((place) => (
         <div key={place} className={`folder${view === place ? " active" : ""}`}>
           <button className="folder-open" style={{paddingLeft: 16}} onClick={() => setView(place)}><span className="folder-name">{t(place)}</span></button>
         </div>

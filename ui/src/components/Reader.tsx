@@ -13,6 +13,7 @@ import {webMenu} from "../menus";
 import {fileSize, titleOf} from "../names";
 import {conversation, getMail, hasMail} from "../mailbox";
 import {allowImages, setDialog, show, showFailure, showToast, targets, useMail, useStore} from "../store";
+import {fileCard} from "../projects";
 import {readAloud, stopReading, useReading} from "../speech";
 import type {Attachment, Failure, Mail, MailBody, MailHeader, SecureBody} from "../types";
 import {useNodeRect} from "../useNodeRect";
@@ -22,6 +23,7 @@ import Icon from "./Icon";
 import Labels from "./Labels";
 import SecureBar from "./SecureBar";
 import Votes from "./Votes";
+import WtfMeter from "./WtfMeter";
 
 const SIGNALS: Record<string, TextKey> = {auth: "sigAuth", name: "sigName", reply: "sigReply"};
 
@@ -86,7 +88,7 @@ function Body({mail, body, suspicious, sealed}: {mail: Mail; body: MailBody; sus
   );
 }
 
-function AttachmentItem({file}: {file: Attachment}) {
+function AttachmentItem({file, mail}: {file: Attachment; mail: number}) {
   const t = useText();
   const [busy, setBusy] = useState(false);
   const run = (work: Promise<unknown>) => {
@@ -98,6 +100,7 @@ function AttachmentItem({file}: {file: Attachment}) {
     <div className="attachment" onContextMenu={(event) => openMenu(event, [
       {text: "openFile", disabled: busy, run: () => run(ask("attachment/open", {id: file.id}))},
       {text: "saveFile", disabled: busy, run: () => run(ask("attachment/save", {id: file.id}).then(({name}) => showToast("savedFile", name)))},
+      {text: "addToProject", run: () => setDialog({kind: "project", cards: [fileCard(file, getMail(mail))]})},
     ])}>
       <Icon name="clip" />
       <span className="attachment-name">{file.name}</span>
@@ -176,6 +179,7 @@ function Message({id, webViewOk}: {id: number; webViewOk: boolean}) {
   const [attempt, setAttempt] = useState(0);
   const [header, setHeader] = useState<MailHeader | null>(null);
   const theme = useStore((state) => state.settings.theme);
+  const meter = useStore((state) => state.settings.wtf);
   const verdict = useStore((state) => state.verdicts.get(mail.address.toLowerCase()));
   const tags: TextKey[] = draft ? [] : [
     ...(verdict ? [verdict] : []),
@@ -246,9 +250,10 @@ function Message({id, webViewOk}: {id: number; webViewOk: boolean}) {
         </div>
         <Labels mails={[id]} />
         {body && body.attachments.length > 0 && (
-          <div className="attachments">{body.attachments.map((file) => <AttachmentItem key={file.id} file={file} />)}</div>
+          <div className="attachments">{body.attachments.map((file) => <AttachmentItem key={file.id} file={file} mail={mail.id} />)}</div>
         )}
       </div>
+      {meter && body && !draft && warnings.length === 0 && <WtfMeter mail={mail} body={body} header={header} />}
       <Conversation id={id} />
       {warnings.length > 0 && (
         <div className="warnings">

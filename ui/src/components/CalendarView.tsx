@@ -9,7 +9,8 @@ import {
   canChange, colorOfCollection, EMPTY, exportFile, fieldsOf, goodStart, importFile, loadZones, moveEvent, newEvent, ofKind, usePlanner,
 } from "../planner";
 import {openMenu} from "../menu";
-import {changeSettings, getState, setPending, showFailure, useStore, type CalendarMode} from "../store";
+import {eventCard} from "../projects";
+import {changeSettings, getState, setDialog, setPending, showFailure, useStore, type CalendarMode} from "../store";
 import type {Collection, EventFields, PlannerEvent} from "../types";
 import {useText} from "../useText";
 import Button from "./Button";
@@ -93,6 +94,7 @@ export default function CalendarView() {
     ...(event ? [
       {text: "open", run: () => void open(event)} as const,
       {text: "saveIcs", run: () => void exportFile({id: event.id})} as const,
+      {text: "addToProject", run: () => setDialog({kind: "project", cards: [eventCard(event)]})} as const,
       "line" as const,
     ] : []),
     {text: "newEvent", disabled: !target, run: () => create(newEvent(mode === "month" && !event ? goodStart(start) : start), collection)},

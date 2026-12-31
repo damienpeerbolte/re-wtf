@@ -10,6 +10,7 @@
 #include "oauth.h"
 #include "http.h"
 #include "organizer.h"
+#include "receipts.h"
 #include "pop3.h"
 #include "outbox.h"
 #include "planner.h"
@@ -385,6 +386,9 @@ bool Engine::query(const std::string &name, const std::string &payload, Done don
     }
     if (Planner::knows(name)) {
         return answer(quick_, [this, name, finish](const JsonObject &request) { return planner_->answer(name, request, finish); });
+    }
+    if (receipts::knows(name)) {
+        return answer(quick_, [this, name](const JsonObject &request) { return receipts::answer(store_, name, request); });
     }
     if (Organizer::knows(name)) {
         const bool web = Organizer::usesNetwork(name);

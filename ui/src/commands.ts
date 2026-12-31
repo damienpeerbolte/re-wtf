@@ -2,10 +2,12 @@ import * as compose from "./compose";
 import {closeInner} from "./escape";
 import type {TextKey} from "./i18n";
 import {dispatch} from "./mailWindow";
-import {SNOOZED, UNIFIED} from "./mailbox";
+import {ask} from "./host";
+import {getMail, SNOOZED, UNIFIED} from "./mailbox";
 import * as organizer from "./organizer";
 import {eventFromMail, taskFromMail} from "./planner";
 import {closeMenu, menuKey} from "./menu";
+import {mailCard} from "./projects";
 import * as store from "./store";
 
 export type Command = {
@@ -95,6 +97,12 @@ export const commands: Command[] = [
   {text: "people", keys: "Ctrl+3", run: () => store.setView("people")},
   {text: "tasks", keys: "Ctrl+4", run: () => store.setView("tasks")},
   {text: "notes", keys: "Ctrl+5", run: () => store.setView("notes")},
+  {text: "projects", keys: "Ctrl+6", run: () => store.setView("projects")},
+  {text: "receipts", keys: "Ctrl+7", run: () => store.setView("receipts")},
+  {text: "wrapped", run: () => store.setView("wrapped")},
+  {text: "addToProject", needsMail: true, run: () => store.setDialog({kind: "project", cards: store.targets().map((id) => mailCard(getMail(id)))})},
+  {text: "toReceipts", needsMail: true, run: () => void ask("receipts/change", {mail: store.getState().current!, kind: "receipt", cents: -1, currency: ""})
+    .then(() => store.showToast("inReceipts"), store.showFailure)},
   {text: "mails", keys: "Ctrl+1", run: () => store.setView("mail")},
   {text: "unified", keys: "Ctrl+Shift+I", run: () => store.openFolder(UNIFIED)},
   {text: "addAccount", run: () => store.editAccount(null)},
@@ -154,7 +162,7 @@ function letterKey({key, ctrl}: Key): boolean {
   return true;
 }
 
-const WORKS_IN_SETTINGS = new Set(["Ctrl+N", "Ctrl+,", "Ctrl+Shift+I", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+Shift+L", "Ctrl+Shift+A", "Ctrl+Shift+K", "F5", "F9"]);
+const WORKS_IN_SETTINGS = new Set(["Ctrl+N", "Ctrl+,", "Ctrl+Shift+I", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7", "Ctrl+Shift+L", "Ctrl+Shift+A", "Ctrl+Shift+K", "F5", "F9"]);
 
 // While you write, the keys belong to the text; only these do something else.
 function composeKey(name: string): boolean {

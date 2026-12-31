@@ -32,7 +32,7 @@ export function mailMenu(at: At, id: number): void {
     command("reply"), command("replyAll"), command("forward"), "line",
     command(mail.unread ? "doRead" : "doUnread"), command("doFlag"), command("doPin"), command("doLabel"), command("doSnooze"), "line",
     command("doArchive"), command("doMove"), command("doCopy"), command("steps"), "line",
-    command("mailToTask"), command("mailToEvent"), mail.address !== "" && copyItem("copyAddress", mail.address), "line",
+    command("mailToTask"), command("mailToEvent"), command("addToProject"), command("toReceipts"), mail.address !== "" && copyItem("copyAddress", mail.address), "line",
     recalls && {text: "recall", run: () => setDialog({kind: "recall", id})},
     command("ignoreThread"), command("blockSender"), command("doJunk"), command("doDelete", {hot: true}),
   ]);

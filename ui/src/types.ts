@@ -171,7 +171,16 @@ export type SavedSearch = {name: string; text: string};
 export type Cleanup = {on: boolean; account: number; folder: string; days: number; action: "trash" | "archive"};
 export type Vacation = {on: boolean; server: boolean; account: number; from: number; to: number; subject: string; text: string};
 export type Note = {text: string; color: Color; updated: number};
-export type ListData = {rule: Rule; step: Step; search: SavedSearch; cleanup: Cleanup; vacation: Vacation; note: Note};
+export type ListData = {rule: Rule; step: Step; search: SavedSearch; cleanup: Cleanup; vacation: Vacation; note: Note; project: Project};
+export type ReceiptKind = "invoice" | "receipt" | "ticket" | "parcel";
+export type Receipt = {mail: number; kind: ReceiptKind; cents: number; currency: string}; // cents -1: no amount
+// What is on a board. The title and the rest are copies, so a card can still be read when its mail is gone.
+export type NewCard = {
+  type: "mail" | "file" | "event" | "task" | "note"; id: number; title: string; detail: string; date: number;
+  address?: string; subject?: string; // of the mail, to find it back after it moved
+};
+export type Card = NewCard & {key: number; column: number};
+export type Project = {name: string; color: Color; updated: number; cards: Card[]};
 export type ListKind = keyof ListData;
 export type ListItem = {[K in ListKind]: {id: number; kind: K; data: ListData[K]}}[ListKind];
 export type Verdict = "blocked" | "safe";

@@ -6,6 +6,7 @@ import {mailMenu} from "../menus";
 import {titleOf} from "../names";
 import {getMail, GMAIL_TABS, hasSplit, tabOf, when, type Filter, type Sort} from "../mailbox";
 import {filterOf, getState, gmailInbox, isInbox, openCurrent, openFolder, openTab, selectMail, setFilter, setOpen, setSort, useMail, useStore} from "../store";
+import {wtf, WTF_LOUD} from "../wtf";
 import Icon from "./Icon";
 import Labels from "./Labels";
 
@@ -114,6 +115,8 @@ const Row = memo(function Row({id, top, height, lang}: RowProps) {
   const has = (mark: "unread" | "flagged" | "pinned" | "attachments") => members.some((member) => member[mark]);
   const names = [...new Set(members.map((member) => member.from || member.address))].filter(Boolean).slice(0, MAX_NAMES);
   const signals = members.some((member) => member.signals);
+  const meter = useStore((state) => state.settings.wtf && !state.folders.some((folder) => folder.id === mail.folder && folder.kind === "drafts"));
+  const absurd = useMemo(() => meter && wtf({subject: mail.subject, text: mail.preview}).score >= WTF_LOUD, [meter, mail.subject, mail.preview]);
   const state = `${child ? " child" : ""}${has("unread") ? " unread" : ""}${selected ? " selected" : ""}${current ? " current" : ""}`;
 
   return (
@@ -139,6 +142,7 @@ const Row = memo(function Row({id, top, height, lang}: RowProps) {
       </div>
       <div className="row-line">
         <span className="row-subject">{mail.subject || t("noSubject")}</span>
+        {absurd && !signals && <span className="row-wtf">WTF</span>}
         <Labels mails={members.map((member) => member.id)} small />
       </div>
       {height === ROW.roomy && <span className="row-text">{mail.preview}</span>}

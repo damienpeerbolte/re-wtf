@@ -1,49 +1,14 @@
-import type {CrPointerEvent} from "@getcreact/creact";
-import {useRef} from "react";
-import {changeSettings, step, stopZero, useStore} from "../store";
+import {changeSettings, defaults, getState, step, stopZero, useStore} from "../store";
 import {useText} from "../useText";
 import Button from "./Button";
 import MessageList from "./MessageList";
 import Reader from "./Reader";
+import Splitter from "./Splitter";
 import Toolbar from "./Toolbar";
 
 const MIN_LIST = {right: 300, bottom: 180};
 const MIN_READER = {right: 320, bottom: 220};
-const TREE_WIDTH = 234;
 const BARS_HEIGHT = 112; // top bar and toolbar
-
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-function Splitter({pane}: {pane: "right" | "bottom"}) {
-  const start = useRef<{pointer: number; size: number} | null>(null);
-  const size = useStore(({settings}) => (pane === "right" ? settings.listWidth : settings.listHeight));
-  const position = (event: CrPointerEvent) => (pane === "right" ? event.clientX : event.clientY);
-
-  const onPointerDown = (event: CrPointerEvent) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    start.current = {pointer: position(event), size};
-  };
-  const onPointerMove = (event: CrPointerEvent) => {
-    if (!start.current) return;
-    const room = pane === "right" ? window.innerWidth - TREE_WIDTH : window.innerHeight - BARS_HEIGHT;
-    const wanted = start.current.size + position(event) - start.current.pointer;
-    const next = Math.round(clamp(wanted, MIN_LIST[pane], room - MIN_READER[pane]));
-    changeSettings(pane === "right" ? {listWidth: next} : {listHeight: next});
-  };
-  const stop = () => {
-    start.current = null;
-  };
-
-  return (
-    <div
-      className={`splitter splitter-${pane}`}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-    />
-  );
-}
 
 // One mail at a time until the inbox is empty.
 function Zero({webViewOk}: {webViewOk: boolean}) {
@@ -83,7 +48,15 @@ export default function MailView({webViewOk}: {webViewOk: boolean}) {
       <Toolbar />
       <div className={`panes panes-${pane}`}>
         <div className="list-box" style={pane === "right" ? {width: listWidth} : {height: listHeight}}><MessageList /></div>
-        <Splitter pane={pane} />
+        {pane === "right"
+          ? <Splitter
+              pane="right" size={listWidth} usual={defaults.listWidth} onSize={(size) => changeSettings({listWidth: size})}
+              range={() => [MIN_LIST.right, window.innerWidth - getState().settings.treeWidth - MIN_READER.right]}
+            />
+          : <Splitter
+              pane="bottom" size={listHeight} usual={defaults.listHeight} onSize={(size) => changeSettings({listHeight: size})}
+              range={() => [MIN_LIST.bottom, window.innerHeight - BARS_HEIGHT - MIN_READER.bottom]}
+            />}
         <Reader webViewOk={webViewOk} />
       </div>
     </div>

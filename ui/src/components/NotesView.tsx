@@ -3,7 +3,8 @@ import {COLORS} from "../colors";
 import {shortDate} from "../i18n";
 import {openMenu} from "../menu";
 import {listOf, removeItem, saveItem} from "../organizer";
-import {showFailure, useStore} from "../store";
+import {noteCard} from "../projects";
+import {setDialog, setPending, showFailure, showToast, useStore} from "../store";
 import type {Color, Note} from "../types";
 import {useText} from "../useText";
 import Button from "./Button";
@@ -61,9 +62,16 @@ export default function NotesView() {
   const t = useText();
   const lang = useStore((state) => state.settings.lang);
   const lists = useStore((state) => state.lists);
+  const pending = useStore((state) => state.pending);
   const [open, setOpen] = useState<number | null>(null);
   const notes = [...listOf(lists, "note")].sort((a, b) => b.data.updated - a.data.updated);
   const shown = notes.find(({id}) => id === open);
+  useEffect(() => {
+    if (pending?.noteId === undefined) return;
+    setPending(null);
+    if (notes.some(({id}) => id === pending.noteId)) setOpen(pending.noteId);
+    else showToast("cardGone");
+  }, [pending]);
   const add = () => {
     void saveItem("note", {text: "", color: "teal", updated: Date.now()}).then(setOpen, showFailure);
   };
@@ -76,6 +84,7 @@ export default function NotesView() {
           {notes.map(({id, data}) => (
             <button key={id} className={`note${id === open ? " active" : ""}`} style={{borderLeftColor: COLORS[data.color]}} onClick={() => setOpen(id)} onContextMenu={(event) => openMenu(event, [
               {text: "open", run: () => setOpen(id)}, {text: "newNote", run: add},
+              {text: "addToProject", run: () => setDialog({kind: "project", cards: [noteCard(id, data)]})},
               // The open note may still have words that are not saved yet; its own button handles that.
               id !== open && "line", id !== open && {text: "removeNote", hot: true, sure: true, run: () => void removeItem(id).catch(showFailure)},
             ])}>
