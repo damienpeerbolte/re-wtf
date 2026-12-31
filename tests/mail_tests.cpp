@@ -57,6 +57,10 @@ namespace {
         const auto headers = mime::headers("Subject: een\r\n twee\r\nX: 1\r\nX: 2\r\n\r\n");
         SAME(headers.at("subject"), "een twee");
         SAME(headers.at("x"), "1");
+        CHECK(mime::mentions("<A HREF=\"mailto:Me@X.nl\"><span>@Me</span></a>", "", "me@x.nl"));
+        CHECK(!mime::mentions("<a href='mailto:me@x.nl'>me@x.nl</a>", "", "me@x.nl"));
+        CHECK(!mime::mentions("<a href='mailto:me@x.nlx'>@Me</a>", "", "me@x.nl"));
+        CHECK(mime::mentions("", "Hi @me@x.nl", "me@x.nl") && !mime::mentions("", "to me@x.nl", "me@x.nl"));
         SAME(mime::preview(mime::htmlToText("<style>p{}</style><p>Hallo&nbsp;<b>jij</b> &amp; ik</p><script>x</script>")), "Hallo jij & ik");
         CHECK(mime::hasMisleadingLink("<a href=\"https://evil.example/x\">www.bank.nl</a>"));
         CHECK(!mime::hasMisleadingLink("<a href=\"https://www.bank.nl/x\">bank.nl</a> <a href='https://x.nl'>klik hier</a>"));
@@ -301,6 +305,9 @@ namespace {
 
             store.setBody(mails[1].id, {"<b>zebra</b>", "zebra"}, "zebra");
             CHECK(store.search("zebr", 10).size() == 1);
+            CHECK(!store.mail(mails[1].id)->mentioned);
+            store.setMentioned(mails[1].id, true);
+            CHECK(store.mail(mails[1].id)->mentioned && store.unreadMentions(account, 10).empty());
             store.remove({mails[1].id});
             CHECK(store.search("zebr", 10).empty() && !store.body(mails[1].id));
             CHECK(store.clearFolder(in).size() == 1);

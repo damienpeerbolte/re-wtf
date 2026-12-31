@@ -570,6 +570,7 @@ mime::Outgoing Outbox::outgoing(const Row &row, bool leaving) {
     mail.calendar = string(content, L"calendar");
     mail.method = string(content, L"method");
     mail.priority = string(content, L"priority");
+    mail.sensitivity = string(content, L"sensitivity");
     mail.receipt = content.GetNamedBoolean(L"receipt", false);
     if (content.HasKey(L"headers")) {
         for (const auto &item: content.GetNamedArray(L"headers")) mail.extra.emplace_back(string(item.GetObject(), L"name"), string(item.GetObject(), L"value"));

@@ -4,8 +4,8 @@ import {formatCount, monthLabel, shortDate, startOfDay, type Lang, type Translat
 import {useText} from "../useText";
 import {mailMenu} from "../menus";
 import {titleOf} from "../names";
-import {getMail, hasSplit, when, type Filter, type Sort} from "../mailbox";
-import {filterOf, getState, isInbox, openCurrent, selectMail, setFilter, setOpen, setSort, useMail, useStore} from "../store";
+import {getMail, GMAIL_TABS, hasSplit, tabOf, when, type Filter, type Sort} from "../mailbox";
+import {filterOf, getState, gmailInbox, isInbox, openCurrent, openFolder, openTab, selectMail, setFilter, setOpen, setSort, useMail, useStore} from "../store";
 import Icon from "./Icon";
 import Labels from "./Labels";
 
@@ -199,8 +199,8 @@ function Rows() {
 
 // ---- Head: title, counts, filters and sorting ----
 
-const FILTERS: Filter[] = ["all", "unread", "flagged", "attachment", "toMe"];
-const INBOX_FILTERS: Filter[] = ["all", "focused", "other", "unread", "flagged", "attachment", "toMe"];
+const FILTERS: Filter[] = ["all", "unread", "flagged", "attachment", "toMe", "mentioned"];
+const INBOX_FILTERS: Filter[] = ["all", "focused", "other", "unread", "flagged", "attachment", "toMe", "mentioned"];
 const SORTS: Sort[] = ["date", "oldest", "sender", "subject"];
 const SORT_TEXT = {date: "sortDate", oldest: "sortOldest", sender: "sortSender", subject: "sortSubject"} as const;
 
@@ -216,6 +216,9 @@ export default function MessageList() {
   useStore((state) => state.folders);
   const inbox = isInbox(folder);
   const split = useStore((state) => hasSplit(state.folder));
+
+  const gmail = useStore(gmailInbox);
+  const tab = tabOf(folder)?.tab;
 
   const nextSort = SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length];
   const empty = filter !== "all" ? "emptyFilter" : inbox ? "emptyInbox" : "emptyFolder";
@@ -237,6 +240,14 @@ export default function MessageList() {
             </button>
           ))}
         </div>
+        {gmail !== null && (
+          <div className="filters">
+            <button className={`chip${tab ? "" : " active"}`} onClick={() => openFolder(gmail)}><span>{t("allTabs")}</span></button>
+            {GMAIL_TABS.map((entry) => (
+              <button key={entry} className={`chip${entry === tab ? " active" : ""}`} onClick={() => void openTab(entry, gmail)}><span>{t(entry)}</span></button>
+            ))}
+          </div>
+        )}
       </div>
       {count === 0
         ? <div className="empty"><span>{t(empty)}</span></div>

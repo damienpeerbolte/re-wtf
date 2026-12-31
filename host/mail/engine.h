@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -92,6 +93,10 @@ private:
     std::string withPictures(int64_t mail, const std::string &html);
     // Copies mail to a folder of another account, one by one, with its date and flags.
     void transfer(std::shared_ptr<std::vector<int64_t>> ids, size_t at, const MailFolder &target, Done finish);
+    // Mail from an Outlook data file goes to new folders on the server, a few at a time so other work can go in between.
+    struct Import;
+    void import(std::shared_ptr<Import> job);
+    void imported(const std::shared_ptr<Import> &job, const std::string &problem);
     void unsubscribe(int64_t mail);
     std::string openSecure(const Mail &mail, const std::string &raw);
     AccountSync *syncOf(int64_t account); // only on the quick thread
@@ -117,6 +122,7 @@ private:
     std::map<std::string, Fresh> fresh_; // sign-ins that are not saved yet; the UI only gets the key
     std::map<int64_t, std::unique_ptr<AccountSync>> accounts_; // only on the quick thread
     std::map<int64_t, std::unique_ptr<PlannerSync>> planners_; // same
+    std::atomic<bool> importing_ = false, stopImport_ = false;
     std::unique_ptr<Outbox> outbox_;
     std::unique_ptr<Organizer> organizer_;
     std::unique_ptr<Planner> planner_;

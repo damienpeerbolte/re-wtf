@@ -14,6 +14,7 @@
 #include "outbox.h"
 #include "planner.h"
 #include "planner_sync.h"
+#include "pst.h"
 #include "smtp.h"
 #include "text.h"
 
@@ -335,6 +336,32 @@ std::string Engine::openSecure(const Mail &mail, const std::string &raw) {
            R"(,"misleadingLink":)" + text::json(mime::hasMisleadingLink(html)) + R"(,"attachments":[)" + files + "]}";
 }
 
+struct Engine::Import {
+    explicit Import(const std::filesystem::path &path) : file(path), folders(file.folders()), title(text::narrow(path.stem().wstring())) {
+        // Folders without any mail in or below them are left out.
+        std::vector<bool> wanted(folders.size());
+        for (size_t i = folders.size(); i-- > 0;) {
+            if (!folders[i].items.empty()) wanted[i] = true;
+            if (wanted[i] && folders[i].parent >= 0) wanted[size_t(folders[i].parent)] = true;
+            total += folders[i].items.size();
+        }
+        for (size_t i = 0; i < folders.size(); ++i) if (wanted[i]) order.push_back(i);
+        targets.resize(folders.size());
+        paths.resize(folders.size());
+    }
+
+    pst::File file;
+    std::vector<pst::Folder> folders;
+    std::string title;
+    int64_t account = 0;
+    std::vector<size_t> order; // the folders to make, parents first
+    std::vector<int64_t> targets; // on the server
+    std::vector<std::string> paths;
+    int64_t top = 0;
+    size_t at = 0, item = 0; // where it is now
+    size_t total = 0, done = 0, added = 0, skipped = 0, failed = 0;
+};
+
 bool Engine::query(const std::string &name, const std::string &payload, Done done) {
     const auto finish = [this, done](bool ok, const std::string &json) {
         output_.onMainThread([done, ok, json] { done(ok, json); });
@@ -508,6 +535,29 @@ bool Engine::query(const std::string &name, const std::string &payload, Done don
             throw NetError("gone", "the folder no longer exists");
         });
     }
+    if (name == "import/file") { // the host calls this one, with a file that the user chose
+        return answer(slow_, [=, this](const JsonObject &request) -> std::string {
+            if (importing_.exchange(true)) throw NetError("busy", "an import is running");
+            stopImport_ = false;
+            try {
+                auto job = std::make_shared<Import>(text::wide(string(request, L"path")));
+                job->account = int64_t(request.GetNamedNumber(L"account"));
+                post(quick_, [=, this] { import(job); });
+            } catch (const pst::Error &error) {
+                importing_ = false;
+                throw NetError(std::string("pst.") + error.what(), "");
+            } catch (...) {
+                importing_ = false;
+                throw;
+            }
+            return "{}";
+        });
+    }
+    if (name == "import/stop") {
+        stopImport_ = true;
+        finish(true, "{}");
+        return true;
+    }
     if (name == "mail/unsubscribe") {
         return answer(slow_, [=, this](const JsonObject &request) -> std::string {
             unsubscribe(int64_t(request.GetNamedNumber(L"id")));
@@ -577,6 +627,14 @@ bool Engine::query(const std::string &name, const std::string &payload, Done don
             return R"({"sign":)" + text::json(smime::canSign(from)) + R"(,"missing":[)" + missing + "]}";
         });
     }
+    if (name == "secure/check") {
+        return answer(quick_, [=, this](const JsonObject &request) -> std::string {
+            const auto found = signers_.find(int64_t(request.GetNamedNumber(L"id")));
+            if (found == signers_.end() || found->second.empty()) throw NetError("gone", "there is no certificate to check");
+            post(slow_, [=, certificate = found->second] { finish(true, R"({"state":")" + smime::revocation(certificate) + R"("})"); });
+            return "";
+        });
+    }
     if (name == "secure/keep") {
         return answer(quick_, [this](const JsonObject &request) -> std::string {
             const auto found = signers_.find(int64_t(request.GetNamedNumber(L"id")));
@@ -588,9 +646,10 @@ bool Engine::query(const std::string &name, const std::string &payload, Done don
     if (name == "mails/searchGmail" || name == "mails/searchServer") {
         return answer(quick_, [=, this](const JsonObject &request) -> std::string {
             const std::string terms = string(request, L"text");
+            const int64_t only = std::atoll(string(request, L"folder").c_str());
             AccountSync *sync = syncOf(int64_t(request.GetNamedNumber(L"account")));
             if (!sync) throw NetError("offline", "the account is not running");
-            sync->urgent([=](Imap &imap) { finish(true, numbersJson(sync->searchServer(imap, terms, name == "mails/searchGmail"))); },
+            sync->urgent([=](Imap &imap) { finish(true, numbersJson(sync->searchServer(imap, terms, name == "mails/searchGmail", only))); },
                          [finish](const NetError &error) { finish(false, failure(error)); });
             return {};
         });
@@ -698,6 +757,79 @@ void Engine::transfer(std::shared_ptr<std::vector<int64_t>> ids, size_t at, cons
             }, failed);
         }, failed);
     }, failed);
+}
+
+void Engine::imported(const std::shared_ptr<Import> &job, const std::string &problem) {
+    importing_ = false;
+    emit(R"({"type":"import/done","added":)" + std::to_string(job->added) + R"(,"skipped":)" + std::to_string(job->skipped) +
+         R"(,"failed":)" + std::to_string(job->failed) + R"(,"stopped":)" + text::json(stopImport_.load()) + R"(,"problem":)" + text::json(problem) + "}");
+    post(quick_, [this, account = job->account] {
+        if (AccountSync *sync = syncOf(account)) sync->syncSoon();
+    });
+}
+
+void Engine::import(std::shared_ptr<Import> job) {
+    AccountSync *sync = syncOf(job->account);
+    if (!sync) return imported(job, "offline");
+    sync->urgent([=, this](Imap &imap) {
+        // A name that the server does not take, or that is there already, gets a small change.
+        const auto create = [&](int64_t parent, std::string name) {
+            for (char &c: name) if (static_cast<unsigned char>(c) < 0x20 || strchr("/%*\\.", c)) c = '-';
+            name = text::trim(name);
+            if (text::wide(name).size() > 100) name = text::trim(text::clean(text::narrow(text::wide(name).substr(0, 100))));
+            if (name.empty()) name = "-";
+            for (int round = 1;; ++round) {
+                try {
+                    return sync->createFolder(imap, parent, round == 1 ? name : name + " " + std::to_string(round));
+                } catch (const NetError &error) {
+                    if (error.code != "exists" || round == 50) throw;
+                }
+            }
+        };
+        if (job->top == 0 && !job->order.empty() && !stopImport_) job->top = create(0, "Import " + job->title);
+        for (int count = 0; count < 5 && job->at < job->order.size() && !stopImport_;) {
+            const size_t index = job->order[job->at];
+            const pst::Folder &folder = job->folders[index];
+            if (job->targets[index] == 0) {
+                const int64_t parent = folder.parent < 0 ? job->top : job->targets[size_t(folder.parent)];
+                job->targets[index] = create(parent, folder.name);
+                for (const MailFolder &made: store_.folders(job->account)) if (made.id == job->targets[index]) job->paths[index] = made.path;
+                if (job->paths[index].empty()) throw NetError("server", "the folder was not made");
+                ++count;
+            }
+            if (job->item == folder.items.size()) {
+                ++job->at;
+                job->item = 0;
+                continue;
+            }
+            const uint32_t item = folder.items[job->item++];
+            ++job->done;
+            ++count;
+            std::optional<pst::Message> mail;
+            try {
+                mail = job->file.message(item);
+                if (!mail) {
+                    ++job->skipped;
+                    continue;
+                }
+            } catch (const std::exception &) { // one damaged mail does not stop the others
+                ++job->failed;
+                continue;
+            }
+            try {
+                std::string flags = mail->unread ? "" : "\\Seen";
+                if (mail->flagged) flags += flags.empty() ? "\\Flagged" : " \\Flagged";
+                imap.append(job->paths[index], flags, mail->source, mail->date);
+                ++job->added;
+            } catch (const NetError &error) {
+                if (error.code != "server") throw;
+                ++job->failed;
+            }
+        }
+        if (stopImport_ || job->at == job->order.size()) return imported(job, "");
+        emit(R"({"type":"import/progress","done":)" + std::to_string(job->done) + R"(,"total":)" + std::to_string(job->total) + "}");
+        post(quick_, [=, this] { import(job); });
+    }, [=, this](const NetError &error) { imported(job, error.code); });
 }
 
 void Engine::unsubscribe(int64_t id) {

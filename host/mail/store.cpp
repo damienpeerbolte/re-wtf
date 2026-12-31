@@ -155,11 +155,18 @@ namespace {
         PRAGMA user_version = 7;
     )";
 
+    // Whether the text calls the user by name with an @. NULL: not looked at yet.
+    constexpr const char *kSchema8 = R"(
+        ALTER TABLE mails ADD COLUMN mentioned INTEGER;
+        PRAGMA user_version = 8;
+    )";
+
     constexpr const char *kMailColumns =
         "id, account, folder, server_folder, uid, message_id, subject, from_name, from_address, recipients, preview, "
         "date, unread, flagged, pinned, server_unread, server_flagged, to_me, attachments, has_body, signals, "
         "refs, labels, server_labels, thread, bulk, deleted, snoozed, "
-        "(SELECT place FROM inference i WHERE i.account = mails.account AND i.message_id = mails.message_id LIMIT 1)";
+        "(SELECT place FROM inference i WHERE i.account = mails.account AND i.message_id = mails.message_id LIMIT 1), "
+        "ifnull(mentioned, 0)";
 
     Mail readMail(const Query &row) {
         Mail mail;
@@ -192,6 +199,7 @@ namespace {
         mail.deleted = row.flag(26);
         mail.snoozed = row.number(27);
         mail.inference = int(row.number(28));
+        mail.mentioned = row.flag(29);
         return mail;
     }
 
@@ -224,7 +232,7 @@ Store::Store(const std::string &path) {
     version.next();
     const int64_t found = version.number(0);
     version.next();
-    if (found < 7) {
+    if (found < 8) {
         Transaction transaction(db_);
         if (found < 1) run(kSchema);
         if (found < 2) run(kSchema2);
@@ -232,7 +240,8 @@ Store::Store(const std::string &path) {
         if (found < 4) run(kSchema4);
         if (found < 5) run(kSchema5);
         if (found < 6) run(kSchema6);
-        run(kSchema7);
+        if (found < 7) run(kSchema7);
+        run(kSchema8);
         transaction.done();
     }
 }
@@ -597,16 +606,29 @@ std::vector<int64_t> Store::withoutBody(int64_t account, int64_t since, int limi
     return ids;
 }
 
-void Store::setBody(int64_t id, const Body &body, const std::string &preview) {
+void Store::setBody(int64_t id, const Body &body, const std::string &preview, bool mentioned) {
     std::lock_guard lock(mutex_);
     const std::optional<Mail> mail = this->mail(id);
     if (!mail) return;
     Transaction transaction(db_);
     Query(db_, "INSERT OR REPLACE INTO bodies VALUES(?, ?, ?)").with(id, body.html, body.text).run();
-    Query(db_, "UPDATE mails SET has_body = 1, preview = ? WHERE id = ?").with(preview, id).run();
+    Query(db_, "UPDATE mails SET has_body = 1, preview = ?, mentioned = ? WHERE id = ?").with(preview, mentioned, id).run();
     Query(db_, "INSERT OR REPLACE INTO words(rowid, subject, people, body) VALUES(?, ?, ?, ?)")
         .with(id, mail->subject, people(*mail), body.text).run();
     transaction.done();
+}
+
+std::vector<int64_t> Store::unreadMentions(int64_t account, int limit) {
+    std::lock_guard lock(mutex_);
+    std::vector<int64_t> result;
+    Query row(db_, "SELECT id FROM mails WHERE account = ? AND has_body = 1 AND mentioned IS NULL LIMIT ?");
+    for (row.with(account, limit); row.next();) result.push_back(row.number(0));
+    return result;
+}
+
+void Store::setMentioned(int64_t id, bool mentioned) {
+    std::lock_guard lock(mutex_);
+    Query(db_, "UPDATE mails SET mentioned = ? WHERE id = ?").with(mentioned, id).run();
 }
 
 std::optional<Body> Store::body(int64_t id) {

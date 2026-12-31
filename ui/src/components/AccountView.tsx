@@ -6,7 +6,7 @@ import {errorKey, type TextKey} from "../i18n";
 import {MICROSOFT_CLIENT} from "../registrations";
 import {useText} from "../useText";
 import {isInferred} from "../mailbox";
-import {getState, removeAccount, saveAccount, setView, showToast, useStore} from "../store";
+import {getState, removeAccount, saveAccount, setView, showFailure, showToast, useStore} from "../store";
 import type {AccountConfig, Failure, Part, Security, Server, SignInProvider} from "../types";
 import Button from "./Button";
 import Options from "./Options";
@@ -39,6 +39,8 @@ const HINTS: Record<string, TextKey> = {
 
 const CHECKS: Record<Check, TextKey> = {imap: "incoming", smtp: "outgoing", dav: "along"};
 const PARTS: [Part, TextKey][] = [["calendar", "calendar"], ["contacts", "people"], ["tasks", "tasks"]];
+
+const EXTRAS: [Part, TextKey, TextKey][] = [["recall", "recallPart", "recallHint"], ["rooms", "rooms", "roomsHint"]];
 
 const isServer = ({host, port, user}: Server) => host !== "" && user !== "" && port > 0 && port < 65_536;
 const sameLogin = (a: Server, b: Server) => a.host === b.host && a.port === b.port && a.user === b.user && a.security === b.security;
@@ -123,6 +125,15 @@ function Along({config, onChange, children}: {config: AccountConfig; onChange: (
           {PARTS.map(([part, text]) => <Button key={part} active={parts.includes(part)} onClick={() => toggle(part)}>{t(text)}</Button>)}
         </div>
       </Row>
+      {config.signIn?.provider === "microsoft" && EXTRAS.map(([part, text, hint]) => (
+        <Row key={part} label={t(text)}>
+          <div className="setting-options" style={{alignItems: "center"}}>
+            <Button active={!parts.includes(part)} onClick={() => parts.includes(part) && toggle(part)}>{t("off")}</Button>
+            <Button active={parts.includes(part)} onClick={() => !parts.includes(part) && toggle(part)}>{t("on")}</Button>
+            <span className="form-hint">{t(hint)}</span>
+          </div>
+        </Row>
+      ))}
       {parts.length > 0 && children}
     </div>
   );
@@ -286,6 +297,20 @@ export default function AccountView({id}: {id: number | null}) {
   const [behalf, setBehalf] = useState((stored?.behalf ?? []).map((one) => (one.name ? `${one.name} <${one.address}>` : one.address)).join(", "));
   const [shared, setShared] = useState(stored?.signIn?.provider === "microsoft" && stored.address !== stored.smtp.user ? stored.address : "");
   const [aliases, setAliases] = useState((stored?.aliases ?? []).map((one) => (one.name ? `${one.name} <${one.address}>` : one.address)).join(", "));
+  // Added to what is here already; nothing goes away.
+  const fromGmail = async () => {
+    try {
+      const {items} = await ask("planner/senders", {account: id!});
+      const have = parseAddresses(aliases);
+      const more = items.filter((one) => !have.some((other) => other.address.toLowerCase() === one.id.toLowerCase()));
+      const next = [...have, ...more.map((one) => ({name: one.name, address: one.id}))];
+      setAliases(next.map((one) => (one.name ? `${one.name} <${one.address}>` : one.address)).join(", "));
+      change({aliases: next.filter((one) => isAddress(one.address))});
+      if (items.length === 0) showToast("noAliases");
+    } catch (error) {
+      showFailure(error);
+    }
+  };
   const snippets = useStore((state) => state.snippets);
   const signatures: [number, string][] = [[0, t("none")], ...snippets.filter((one) => one.kind === "signature").map((one): [number, string] => [one.id, one.name])];
   const [step, setStep] = useState<"address" | "servers">(id === null ? "address" : "servers");
@@ -551,6 +576,11 @@ export default function AccountView({id}: {id: number | null}) {
               setAliases(text);
               change({aliases: parseAddresses(text).filter((one) => isAddress(one.address))});
             }} />
+            {id !== null && config.signIn?.provider === "google" && (
+              <div className="setting-options">
+                <Button onClick={() => void fromGmail()}>{t("aliasesGmail")}</Button>
+              </div>
+            )}
             <Field label={t("behalf")} value={behalf} placeholder={t("aliasesHint")} onChange={(text) => {
               setBehalf(text);
               change({behalf: parseAddresses(text).filter((one) => isAddress(one.address))});

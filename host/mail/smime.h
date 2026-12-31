@@ -45,6 +45,8 @@ namespace smime {
 
     bool canSign(const std::string &address);
     bool canEncrypt(const std::string &address);
+    // "valid", "revoked" or "unknown". Asks the issuer over the internet, so only when the user wants that.
+    std::string revocation(const std::string &certificate);
     void keep(const std::string &certificate); // of somebody else, to encrypt mail to them
 }
 

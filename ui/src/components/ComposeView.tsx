@@ -105,6 +105,10 @@ function Options({draft: {content}}: {draft: Draft}) {
       {([["high", "high"], ["", "normal"], ["low", "low"]] as const).map(([value, text]) => (
         <Button key={text} active={content.priority === value} onClick={() => change({priority: value})}>{t(text)}</Button>
       ))}
+      <span className="format-label">{t("sensitivity")}</span>
+      {([["", "normal"], ["Personal", "forPersonal"], ["Private", "forPrivate"], ["Company-Confidential", "forConfidential"]] as const).map(([value, text]) => (
+        <Button key={text} active={content.sensitivity === value} onClick={() => change({sensitivity: value})}>{t(text)}</Button>
+      ))}
       <Button active={content.receipt} onClick={() => change({receipt: !content.receipt})}>{t("readReceipt")}</Button>
       <Button active={content.delivery} onClick={() => change({delivery: !content.delivery})}>{t("deliveryReceipt")}</Button>
       <Button active={content.plain} onClick={() => setPlain(!content.plain)}>{t("plainText")}</Button>

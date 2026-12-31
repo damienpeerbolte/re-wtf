@@ -58,7 +58,7 @@ public:
     void copyMails(Imap &imap, const std::vector<int64_t> &ids, int64_t target);
     // Mail on this computer that Gmail finds. Like Gmail itself it leaves out spam and trash.
     // By the server; gives what is here as well.
-    std::vector<int64_t> searchServer(Imap &imap, const std::string &terms, bool gmail);
+    std::vector<int64_t> searchServer(Imap &imap, const std::string &terms, bool gmail, int64_t only = 0);
 
     const AccountConfig &config() const { return config_; }
     std::shared_ptr<oauth::Access> access() const { return access_; }
@@ -97,6 +97,8 @@ private:
     void syncFlags(Imap &imap, const MailFolder &folder, const Imap::Selected &selected);
     void findConversations(Imap &imap, const MailFolder &folder);
     void downloadBodies(Imap &imap);
+    bool mentions(const Body &body) const;
+    void findMentions();
     Mail toMail(const Imap::Item &item, const MailFolder &folder) const;
     const Imap::Selected &open(Imap &imap, int64_t folder, bool again = false);
     void setStatus(const std::string &state, const std::string &extra = {});

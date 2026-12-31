@@ -33,11 +33,11 @@
 | | |
 |---|---|
 | **Accounts** | Microsoft 365, Outlook.com, Gmail, Google Workspace, IMAP and POP3. CalDAV and CardDAV for calendars, contacts and tasks. |
-| **Reading** | One combined inbox, conversations, focused inbox, categories, snooze, pinning and search folders. |
-| **Writing** | Rich text, signatures, templates, undo send, send later, mail merge and voting buttons. |
-| **Automation** | Rules, quick steps, out of office replies and unsubscribing from newsletters. |
-| **Calendar** | Day, week, month and list views, invitations, recurring events, reminders, holidays and free/busy. |
-| **The rest** | Contacts, tasks, notes, shared mailboxes, S/MIME and read aloud. |
+| **Reading** | One combined inbox, conversations, focused inbox, Gmail tabs, mentions, categories, snooze, pinning and search folders. |
+| **Writing** | Rich text, signatures, templates, undo send, send later, recall for Microsoft 365, sensitivity, mail merge and voting buttons. |
+| **Automation** | Rules, Gmail filters, quick steps, out of office replies and unsubscribing from newsletters. |
+| **Calendar** | Day, week, month and list views, invitations, recurring events, reminders, holidays, free/busy and meeting rooms. |
+| **The rest** | Contacts with photos, tasks, notes, shared mailboxes, PST import, S/MIME with a check for revoked certificates, and read aloud for mail and for the button or field you are on. |
 | **Looks** | Four themes: Acid, Blackout, Toxic Pink and a light one. English and Dutch. |
 
 And two things for bad days:
@@ -85,7 +85,7 @@ The local copy of your mail is not encrypted separately. Use BitLocker to protec
 
 ## What's missing
 
-Recalling messages, Gmail filters and tabs, PST import, contact photos and screen reader support. S/MIME does not check whether a certificate has been revoked. Translation and OneDrive or Drive links are left out on purpose, because everything stays local.
+Support for screen readers such as Narrator and NVDA. Translation and OneDrive or Drive links are left out on purpose, because everything stays local.
 
 ## Build it yourself
 

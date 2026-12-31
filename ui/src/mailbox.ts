@@ -3,7 +3,7 @@ import type {Account, FocusSender, Folder, Mail, MailChange} from "./types";
 
 export const UNIFIED = "unified";
 
-export type Filter = "all" | "unread" | "flagged" | "attachment" | "toMe" | "focused" | "other";
+export type Filter = "all" | "unread" | "flagged" | "attachment" | "toMe" | "mentioned" | "focused" | "other";
 export type Sort = "date" | "oldest" | "sender" | "subject";
 type Counts = Readonly<Record<string, number>>;
 
@@ -26,6 +26,7 @@ const PERSON = "person:"; // everything from one address
 const SEARCH = "search:"; // the outcome of a search
 const LABEL = "label:"; // everything in one category
 export const SNOOZED = "snoozed";
+const TAB = "tab:"; // a tab of a Gmail inbox: tab:name:folder
 let search: {text: string; test: (mail: Mail) => boolean} = {text: "", test: () => false};
 
 export const personFolder = (address: string) => PERSON + address;
@@ -39,6 +40,21 @@ export function searchFolder(text: string, test: (mail: Mail) => boolean): strin
   search = {text, test};
 
   return SEARCH + text;
+}
+
+// ---- Gmail tabs ----
+
+export const GMAIL_TABS = ["primary", "social", "promotions", "updates", "forums", "important"] as const;
+export type GmailTab = (typeof GMAIL_TABS)[number];
+let tabMail: ReadonlySet<number> = new Set(); // only Google knows what is in which tab
+
+export const tabFolder = (tab: GmailTab, inbox: string) => `${TAB}${tab}:${inbox}`;
+export const setTabMail = (ids: readonly number[]) => { tabMail = new Set(ids); };
+export function tabOf(folder: string): {tab: GmailTab; inbox: string} | null {
+  if (!folder.startsWith(TAB)) return null;
+  const [, tab, inbox] = folder.split(":");
+
+  return {tab: tab as GmailTab, inbox};
 }
 
 // ---- Snooze ----
@@ -213,6 +229,7 @@ const FILTERS: Record<Filter, (mail: Mail) => boolean> = {
   flagged: (mail) => mail.flagged,
   attachment: (mail) => mail.attachments,
   toMe: (mail) => mail.toMe,
+  mentioned: (mail) => mail.mentioned,
   focused: isFocused,
   other: (mail) => !isFocused(mail),
 };
@@ -222,6 +239,8 @@ function folderTest(folder: string): (mail: Mail) => boolean {
   if (person !== null) return (mail) => mail.address === person;
   if (folder === SNOOZED) return isHidden;
   if (searchOf(folder) !== null) return search.test;
+  const tab = tabOf(folder);
+  if (tab) return (mail) => mail.folder === tab.inbox && tabMail.has(mail.id);
   const label = labelOf(folder);
   if (label !== null) return (mail) => labelsOf(mail).includes(label);
   if (folder === UNIFIED) return (mail) => inboxes.has(mail.folder);

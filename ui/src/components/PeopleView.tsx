@@ -14,6 +14,7 @@ import type {Collection, Contact, ContactFields, DirectoryPerson, Failure} from 
 import {useText} from "../useText";
 import Button from "./Button";
 import {nameOf} from "./EventForm";
+import Face from "./Face";
 import Field, {Row} from "./Field";
 import Problems from "./Problems";
 import Select from "./Select";
@@ -23,7 +24,6 @@ const RECENT = 5;
 
 const nameFor = (contact: ContactFields) => contact.name || contact.company || contact.emails[0] || contact.phones[0] || "";
 const favoriteKey = (contact: ContactFields) => contact.emails[0]?.toLowerCase() ?? contact.name;
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0]!.toUpperCase()).join("");
 const listOf = (text: string) => text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
 
 export default function PeopleView() {
@@ -102,7 +102,7 @@ export default function PeopleView() {
             <>
               {found.slice(0, SHOWN).map((contact) => (
                 <button key={contact.id} className={`planner-line${contact.id === selected ? " people-open" : ""}`} onClick={() => setSelected(contact.id)} onContextMenu={(event) => contactMenu(event, contact)}>
-                  <div className="people-face"><span>{initials(nameFor(contact))}</span></div>
+                  <Face name={nameFor(contact)} photo={contact.photo} />
                   <span className="planner-title">{nameFor(contact) || t("noTitle")}</span>
                   <span className="planner-note">{[contact.company, contact.emails[0]].filter(Boolean).join("  ")}</span>
                 </button>
@@ -175,7 +175,7 @@ function Card({contact, events, favorite, onEdit}: {
 
   return (
     <div className="people-card">
-      <div className="people-face people-face-big"><span>{initials(nameFor(contact))}</span></div>
+      <Face name={nameFor(contact)} photo={contact.photo} big />
       <span className="settings-sub">{nameFor(contact)}</span>
       {(contact.job || contact.company) && <span>{[contact.job, contact.company].filter(Boolean).join(", ")}</span>}
       {contact.emails.map((email) => (

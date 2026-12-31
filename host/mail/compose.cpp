@@ -244,6 +244,7 @@ namespace mime {
         add("References", folded(mail.references));
         if (mail.priority == "high") out += "Importance: High\r\nX-Priority: 1\r\n";
         if (mail.priority == "low") out += "Importance: Low\r\nX-Priority: 5\r\n";
+        if (mail.sensitivity == "Personal" || mail.sensitivity == "Private" || mail.sensitivity == "Company-Confidential") add("Sensitivity", mail.sensitivity);
         if (mail.receipt) add("Disposition-Notification-To", written(mail.from));
         for (const auto &[name, value]: mail.extra) add(oneLine(name), folded(value));
         out += "MIME-Version: 1.0\r\n";

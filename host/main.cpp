@@ -1,3 +1,4 @@
+#include "assets.h"
 #include "attachments.h"
 #include "mail/engine.h"
 #include "mail/mime.h"
@@ -111,6 +112,7 @@ namespace {
         void attach(Engine *engine) { engine_ = engine; }
         void attach(Shell *shell) { shell_ = shell; }
         void attach(Speech *speech) { speech_ = speech; }
+        void attach(Assets *assets) { assets_ = assets; }
         void setLaunch(std::string mailto) { launch_ = std::move(mailto); }
         void onBarPlaced(std::function<void()> done) { barPlaced_ = std::move(done); }
 
@@ -150,6 +152,11 @@ namespace {
                 else done(false, R"({"code":"disk","detail":""})");
             } else if (name == "speech/start" || name == "speech/stop") {
                 speak(name == "speech/start", payload, std::move(done));
+            } else if (name == "photo/show") {
+                JsonObject request{nullptr};
+                std::string path;
+                if (assets_ && JsonObject::TryParse(winrt::to_hstring(payload), request)) path = assets_->addPhoto(winrt::to_string(request.GetNamedString(L"data", L"")));
+                done(true, R"({"src":)" + text::json(path) + "}");
             } else if (name == "files/text") {
                 openText(std::move(done));
             } else if (name == "files/saveText") {
@@ -162,6 +169,10 @@ namespace {
                 savePlan(payload, std::move(done));
             } else if (name == "attachment/open" || name == "attachment/save") {
                 attachment(name == "attachment/open", payload, std::move(done));
+            } else if (name == "files/importPst") {
+                importPst(payload, std::move(done));
+            } else if (name == "import/file") { // only for a file chosen here
+                done(false, failure("failed", "unknown query"));
             } else if (name == "files/choose" || name == "files/dropped") {
                 addFiles(name == "files/choose", payload, std::move(done));
             } else if (!engine_ || !engine_->query(name, payload, done)) {
@@ -194,6 +205,20 @@ namespace {
 
         static std::string failure(const std::string &code, const std::string &detail) {
             return R"({"code":)" + text::json(code) + R"(,"detail":)" + text::json(detail) + "}";
+        }
+
+        void importPst(const std::string &payload, Done done) {
+            try {
+                const JsonObject request = JsonObject::Parse(winrt::to_hstring(payload));
+                const auto paths = files::choose(handle_, false, L"*.pst");
+                if (paths.empty()) return done(false, failure("cancelled", ""));
+                JsonObject job;
+                job.SetNamedValue(L"account", JsonValue::CreateNumberValue(request.GetNamedNumber(L"account")));
+                job.SetNamedValue(L"path", JsonValue::CreateStringValue(paths[0].wstring()));
+                if (!engine_ || !engine_->query("import/file", winrt::to_string(job.Stringify()), done)) done(false, failure("failed", ""));
+            } catch (const winrt::hresult_error &error) {
+                done(false, failure("failed", winrt::to_string(error.message())));
+            }
         }
 
         void addFiles(bool ask, const std::string &payload, Done done) {
@@ -467,6 +492,7 @@ namespace {
         std::vector<std::filesystem::path> dropped_;
         int64_t draft_ = 0; // the one in the editor
         Speech *speech_ = nullptr;
+        Assets *assets_ = nullptr;
         Shell *shell_ = nullptr;
         std::string launch_;
         Engine *engine_ = nullptr;
@@ -768,6 +794,8 @@ namespace {
         const std::string data = dataDir();
         const float scale = positiveOr(SDL_GetWindowDisplayScale(window), 1.0f);
 
+        Assets assets(text::wide(std::string(SDL_GetBasePath()) + "ui"));
+        router.attach(&assets);
         creact::Host::CreateInfo info;
         info.backend = CREACT_RENDER_BACKEND_SDL3GPU;
         info.nativeWindow = window;
@@ -776,6 +804,7 @@ namespace {
         info.logicalHeight = kHeight;
         info.deviceScale = scale;
         info.assetsRoot = std::string(SDL_GetBasePath()) + "ui";
+        info.assetSource = &assets;
         info.router = &router;
         info.storageDir = data + "ui";
         // creact allows 64 MB by default, which a large mailbox outgrows.

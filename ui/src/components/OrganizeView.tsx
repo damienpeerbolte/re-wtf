@@ -4,7 +4,7 @@ import {accountName, folderName} from "../names";
 import {listOf, parseTime, raiseItem, removeItem, runRule, saveItem, setVerdict, type ItemOf} from "../organizer";
 import {runSearch, setView, showFailure, showToast, useStore} from "../store";
 import {ask} from "../host";
-import type {Act, Cleanup, Field as RuleField, ListData, ListKind, Op, Rule, Step, Test, Vacation} from "../types";
+import type {GmailFilter, Named, Act, Cleanup, Field as RuleField, ListData, ListKind, Op, Rule, Step, Test, Vacation} from "../types";
 import {useText} from "../useText";
 import Button from "./Button";
 import Field, {Row} from "./Field";
@@ -322,6 +322,113 @@ function Absence() {
   );
 }
 
+type FilterAct = "archive" | "read" | "star" | "important" | "safe" | "trash";
+const FILTER_ACTS: [FilterAct, TextKey, "add" | "remove", string][] = [
+  ["archive", "filterArchive", "remove", "INBOX"], ["read", "doRead", "remove", "UNREAD"], ["star", "starred", "add", "STARRED"],
+  ["important", "important", "add", "IMPORTANT"], ["safe", "neverJunk", "remove", "SPAM"], ["trash", "doDelete", "add", "TRASH"],
+];
+const NEW_FILTER = {from: "", to: "", subject: "", words: "", attachment: false, label: "", acts: [] as FilterAct[]};
+
+// Gmail follows these itself, also when this computer is off.
+function GmailFilters() {
+  const t = useText();
+  const accounts = useStore((state) => state.accounts).filter(({config}) => config.signIn?.provider === "google");
+  const [open, setOpen] = useState(0);
+  const [found, setFound] = useState<{filters: GmailFilter[]; labels: Named[]} | null>(null);
+  const [draft, setDraft] = useState<typeof NEW_FILTER | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      showFailure(error);
+    }
+    setBusy(false);
+  };
+  const load = async (account: number) => setFound(await ask("planner/filters", {account}));
+  const choose = (account: number) => {
+    setOpen(open === account ? 0 : account);
+    setFound(null);
+    setDraft(null);
+    if (open !== account) void run(() => load(account));
+  };
+  const add = (one: typeof NEW_FILTER) => run(async () => {
+    const labels = (way: "add" | "remove") => FILTER_ACTS.filter(([act, , how]) => how === way && one.acts.includes(act)).map(([, , , label]) => label);
+    await ask("planner/filterAdd", {
+      account: open, from: one.from.trim(), to: one.to.trim(), subject: one.subject.trim(), words: one.words.trim(), attachment: one.attachment,
+      add: [...labels("add"), ...(one.label ? [one.label] : [])], remove: labels("remove"),
+    });
+    setDraft(null);
+    await load(open);
+  });
+  if (accounts.length === 0) return null;
+
+  const labelName = (id: string) => found?.labels.find((one) => one.id === id)?.name ?? id;
+  const describe = (one: GmailFilter) => {
+    const when = [
+      one.from && `${t("fieldFrom")}: ${one.from}`, one.to && `${t("fieldTo")}: ${one.to}`, one.subject && `${t("subject")}: ${one.subject}`, one.words,
+      one.attachment && t("attachment"),
+    ];
+    const known = (way: "add" | "remove") => one[way].map((label) => {
+      const act = FILTER_ACTS.find(([, , how, id]) => how === way && id === label);
+      return act ? t(act[1]) : `${way === "add" ? "+" : "-"} ${labelName(label)}`;
+    });
+    return `${when.filter(Boolean).join(", ")} > ${[...known("add"), ...known("remove"), one.forward && `${t("forward")}: ${one.forward}`].filter(Boolean).join(", ")}`;
+  };
+  const complete = draft && (draft.from + draft.to + draft.subject + draft.words).trim() + (draft.attachment ? "1" : "") !== "" && (draft.acts.length > 0 || draft.label !== "");
+
+  return (
+    <>
+      <div className="setting-options">
+        {accounts.map((account) => <Button key={account.id} active={open === account.id} onClick={() => choose(account.id)}>{`${t("gmailFilters")}: ${accountName(account)}`}</Button>)}
+      </div>
+      {open > 0 && (
+        <div className="form-part">
+          <span className="form-hint">{t(found ? "gmailFiltersHint" : busy ? "working" : "gmailFiltersHint")}</span>
+          {found?.filters.map((one) => (
+            <div key={one.id} className="account">
+              <span className="account-address">{describe(one)}</span>
+              <Button kind="hot" disabled={busy} onClick={() => void run(async () => {
+                await ask("planner/filterRemove", {account: open, id: one.id});
+                await load(open);
+              })}>{t("doDelete")}</Button>
+            </div>
+          ))}
+          {found && !draft && <div className="setting-options"><Button disabled={busy} onClick={() => setDraft(NEW_FILTER)}>{t("newFilter")}</Button></div>}
+          {found && draft && (
+            <>
+              <Field label={t("fieldFrom")} value={draft.from} onChange={(from) => setDraft({...draft, from})} />
+              <Field label={t("fieldTo")} value={draft.to} onChange={(to) => setDraft({...draft, to})} />
+              <Field label={t("subject")} value={draft.subject} onChange={(subject) => setDraft({...draft, subject})} />
+              <Field label={t("filterWords")} value={draft.words} onChange={(words) => setDraft({...draft, words})} />
+              <Options label={t("attachment")} value={draft.attachment} options={[[false, t("off")], [true, t("on")]]} onChange={(attachment) => setDraft({...draft, attachment})} />
+              <Row label={t("filterDoes")}>
+                <div className="setting-options">
+                  {FILTER_ACTS.map(([act, text]) => (
+                    <Button key={act} active={draft.acts.includes(act)} onClick={() => setDraft({
+                      ...draft, acts: draft.acts.includes(act) ? draft.acts.filter((other) => other !== act) : [...draft.acts, act],
+                    })}>{t(text)}</Button>
+                  ))}
+                </div>
+              </Row>
+              {found.labels.length > 0 && (
+                <Row label={t("doLabel")}>
+                  <Select value={draft.label} options={[["", t("off")], ...found.labels.map((one) => [one.id, one.name] as const)]} onChange={(label) => setDraft({...draft, label})} />
+                </Row>
+              )}
+              <div className="setting-options">
+                <Button kind="main" disabled={busy || !complete} onClick={() => void add(draft)}>{t("save")}</Button>
+                <Button disabled={busy} onClick={() => setDraft(null)}>{t("cancel")}</Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function OnServer() {
   const t = useText();
   const lang = useStore((state) => state.settings.lang);
@@ -405,6 +512,7 @@ export default function OrganizeView() {
       <Section title="rules" hint="rulesHint" add="newRule" onAdd={() => make("rule")}>
         {listOf(lists, "rule").map((item, at) => <RuleLine key={item.id} item={item} first={at === 0} onEdit={() => edit(item)} />)}
         <OnServer />
+        <GmailFilters />
       </Section>
       <Section title="steps" hint="stepsHint" add="newStep" onAdd={() => make("step")}>
         {listOf(lists, "step").map((item) => <div key={item.id} className="account"><span className="account-address">{item.data.name}</span>{buttons(item)}</div>)}

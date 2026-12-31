@@ -9,7 +9,7 @@ import {setHole} from "../mailWindow";
 import {accountName, accountOf, folderName} from "../names";
 import {listOf, runStep} from "../organizer";
 import {searchTest} from "../query";
-import {getState, openFolder, revealMail, runSearch, setDialog, searchGmail, searchServer, setPalette, toggleFavorite, useStore} from "../store";
+import {getState, isGmail, openFolder, revealMail, runSearch, setDialog, searchGmail, searchServer, setPalette, toggleFavorite, useStore} from "../store";
 import type {Account, Contact} from "../types";
 import {useNodeRect} from "../useNodeRect";
 
@@ -36,8 +36,6 @@ function findPeople(contacts: readonly Contact[]): Person[] {
 
   return [...names].sort((a, b) => a[1].localeCompare(b[1]));
 }
-
-const isGmail = ({config}: Account) => config.signIn?.provider === "google" || /\.(gmail|googlemail)\.com$/.test(config.imap.host);
 
 function commandHits(t: Translate): Hit[] {
   const {selected, settings, folder} = getState();

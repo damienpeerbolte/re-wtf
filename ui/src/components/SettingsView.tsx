@@ -245,6 +245,8 @@ export default function SettingsView() {
       {reducedMotion() && <span className="setting-note">{t("reducedMotion")}</span>}
       <Choice name="tone" title={t("tone")} options={[["raw", t("raw")], ["clean", t("clean")]]} />
       <Choice name="lang" title={t("language")} options={LANGUAGES} />
+      <Choice name="readFocus" title={t("readFocus")} options={[[false, t("off")], [true, t("on")]]} />
+      <span className="setting-note">{t("readFocusHint")}</span>
       <Choice name="density" title={t("density")} options={[["compact", t("compact")], ["roomy", t("roomy")]]} />
       <Choice name="pane" title={t("pane")} options={[["right", t("right")], ["bottom", t("bottom")], ["off", t("off")]]} />
 

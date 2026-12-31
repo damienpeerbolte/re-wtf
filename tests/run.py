@@ -2,6 +2,7 @@
 import base64, concurrent.futures, email.message, email.policy, json, os, pathlib, queue, re, secrets, sqlite3, subprocess, sys, tempfile, threading, time
 
 from mail_server import PIXEL, Server, fill
+from pst_file import PstFile
 from web_server import serve, Dav, Provider, browser
 
 EXE = pathlib.Path(__file__).parent.parent / "build/Release/mail_tests.exe"
@@ -41,6 +42,7 @@ class Engine:
                 case "planner/status": self.planner = event
                 case "outbox": self.outbox = event["items"]
                 case "outbox/sent" | "outbox/failed" | "outbox/notKept": self.news.append(event)
+                case "import/done": self.news.append(event)
                 case "browse": self.browse.put(event["url"])
                 case "failed": print("ENGINE", event)
 
@@ -436,7 +438,7 @@ def test_upgrade(folder):
     database = sqlite3.connect(folder / "mail.db", isolation_level=None)
     for name in ("mails_thread", "mails_pending", "mails_snoozed", "mails_message"):
         database.execute(f"DROP INDEX {name}")
-    for name in ("refs", "labels", "server_labels", "thread", "bulk", "deleted", "snoozed"):
+    for name in ("refs", "labels", "server_labels", "thread", "bulk", "deleted", "snoozed", "mentioned"):
         database.execute(f"ALTER TABLE mails DROP COLUMN {name}")
     database.execute("ALTER TABLE folders DROP COLUMN delimiter")
     for name in ("inference_state", "inference", "alarms", "lists", "verdicts", "ignored", "replied", "box_seen", "box_mails", "box_folders", "headers", "outbox_files", "outbox", "snippets", "people", "threads", "categories", "focus_senders", "items", "collections"):
@@ -497,7 +499,7 @@ def test_send(folder):
     question = engine.inside("INBOX")["Question"]["id"]
     picture = "data:image/png;base64," + base64.b64encode(PIXEL_DATA).decode()
     one = draft(engine, server, "Ré: Question", html=f'<p>Hello</p><img src="{picture}">', bcc=[{"name": "", "address": "secret@example.org"}],
-                inReplyTo="<q@example.org>", references="<q@example.org>", answers=question, how="reply", priority="high", receipt=True, delivery=True)
+                inReplyTo="<q@example.org>", references="<q@example.org>", answers=question, how="reply", priority="high", sensitivity="Private", receipt=True, delivery=True)
     listed = engine.ask("outbox/addFile", {"id": one, "name": "bijlage é.pdf", "type": "", "data": base64.b64encode(b"%PDF\0\xff").decode()})
     assert listed[0]["size"] == 6 and listed[0]["name"] == "bijlage é.pdf"
     engine.ask("outbox/close", {"id": one})
@@ -514,7 +516,7 @@ def test_send(folder):
     (sender, to, data), = server.sent
     assert len(to) == 2 and "NOTIFY" in to[0] and b"secret" not in data
     mail = email.message_from_bytes(data, policy=email.policy.default)
-    assert mail["Subject"] == "Ré: Question 2" and mail["In-Reply-To"] == "<q@example.org>" and "User-Agent" not in mail
+    assert mail["Subject"] == "Ré: Question 2" and mail["In-Reply-To"] == "<q@example.org>" and "User-Agent" not in mail and mail["Sensitivity"] == "Private"
     assert mail["From"].addresses[0].display_name == "Ada Löve"
     assert mail["Disposition-Notification-To"] and mail["X-Priority"]
     files = [p for p in mail.walk() if p.get_filename() == "bijlage é.pdf"]
@@ -873,6 +875,17 @@ def sign_in(folder, name):
     assert engine.ask("planner/search", {"account": account, "text": "ca"})["items"][0]["address"] == "cas@example.org"
     engine.ask("planner/absence", {"account": account, "text": "Away", "from": moment(1), "until": moment(3)})
     assert "Away" in str(provider.writes[-1][3])
+    if name == "google":
+        assert engine.ask("planner/senders", {"account": account})["items"] == [{"id": "info@example.org", "name": "Info"}]
+        known = engine.ask("planner/filters", {"account": account})
+        assert known["labels"] == [{"id": "L1", "name": "News"}] and known["filters"][0]["remove"] == ["INBOX"], known
+        engine.ask("planner/filterAdd", {"account": account, "subject": "Invoice", "attachment": True, "add": ["STARRED"], "remove": []})
+        assert provider.filters[-1] == {"id": "f/2", "criteria": {"subject": "Invoice", "hasAttachment": True}, "action": {"addLabelIds": ["STARRED"]}}, provider.filters
+        engine.ask("planner/filterAdd", {"account": account, "add": ["TRASH"], "remove": []}, ok=False)  # would hold for all mail
+        engine.ask("planner/filterRemove", {"account": account, "id": "f/1"})
+        assert [one["id"] for one in provider.filters] == ["f/2"]
+    else:  # not chosen, so not asked for
+        assert engine.ask("planner/rooms", {"account": account}, ok=False)["code"] == "denied" and "rooms" not in provider.good
 
     # Withdrawn tokens are renewed without the user noticing, and the new refresh token is kept.
     provider.withdraw()
@@ -901,6 +914,34 @@ def sign_in(folder, name):
 
 def test_microsoft(folder):
     sign_in(folder, "microsoft")
+
+
+def test_microsoft_extras(folder):
+    """Recalling mail and the list of rooms, each with a permission of its own."""
+    provider = Provider("microsoft")
+    server = Server("ada@localhost", "", token=lambda: provider.good.get("mail"), features="IDLE MOVE UIDPLUS CONDSTORE SPECIAL-USE AUTH=XOAUTH2")
+    engine = Engine(str(folder / "mail.db"))
+    server.add("INBOX", "Oops", message_id="<o'ops@x>")
+    server.add("INBOX", "Elsewhere", message_id="<elsewhere@x>")
+    provider.sent = {"<o''ops@x>": "AA/1="}
+    asking = {"config": {**config(server), "signIn": {"provider": "microsoft", "client": "the-client", "test": provider.url}, "parts": ["recall", "rooms"]},
+              "secret": "", "address": server.user}
+    asked = []
+    user = threading.Thread(target=lambda: asked.append(browser(engine.browse.get(timeout=10), True)))
+    user.start()
+    signed = engine.ask("account/signin", asking)
+    user.join()
+    assert "graph.microsoft.com/Mail.ReadWrite" in asked[0]["scope"] and "Place.Read.All" in asked[0]["scope"]
+    account = engine.ask("account/save", {"config": asking["config"], "signIn": signed["handle"]})["id"]
+    ready(engine)
+    mails = engine.inside("INBOX")
+    engine.ask("planner/recall", {"mail": mails["Oops"]["id"]})
+    assert provider.recalled == ["AA/1="]
+    assert engine.ask("planner/recall", {"mail": mails["Elsewhere"]["id"]}, ok=False)["code"] == "gone" and len(provider.recalled) == 1
+    assert engine.ask("planner/rooms", {"account": account})["items"] == [
+        {"name": "Attic", "address": "attic@example.org", "building": "", "seats": 0},
+        {"name": "Cellar", "address": "cellar@example.org", "building": "Main", "seats": 8}]
+    engine.close()
 
 
 def test_microsoft_sorting(folder):
@@ -1028,6 +1069,7 @@ def test_secure(folder):
     assert engine.ask("mail/body", {"id": mail})["secure"] == "wrapped"
     inside = engine.ask("mail/secure", {"id": mail})
     assert inside["encrypted"] and "1234" in inside["html"] and inside["signer"]["status"] == "good", inside
+    assert engine.ask("secure/check", {"id": mail}) == {"state": "unknown"} # it vouches for itself, so there is nobody to ask
     engine.ask("secure/keep", {"id": mail})
     for changes, code in ({"to": [{"name": "", "address": "eve@example.org"}]}, "noCertificate"), ({"bcc": [{"name": "", "address": "bob@example.org"}]}, "bcc"):
         two = draft(engine, server, "Refused", encrypt=True, **changes)
@@ -1267,6 +1309,71 @@ def test_transfer(folder):
     assert found["used"] == 10240 and found["limit"] == 512 * 1024 and before["Sent"] in found["subscribed"], found
     engine.ask("folder/subscribe", {"account": 1, "id": before["Archive"], "on": True})
     assert "Archive" in server.subscribed
+    engine.close()
+
+
+def test_import(folder):
+    server, engine = setup(folder)
+    engine.ask("account/save", {"config": config(server), "password": server.password})
+    ready(engine)
+    big = secrets.token_bytes(300_000)
+    when = 1_600_000_000
+
+    def bring(**options):
+        old = PstFile(**options)
+        top = old.folder("Old mail")
+        work = old.folder("Work/2020", top)
+        old.folder("Nothing here", top)
+        old.message(top, "RE: Lunch", prefix="RE: ", text="At noon?", sender=("Grace", "grace@localhost"), date=when, read=True, flagged=True,
+                    to=[("Ada", "ada@localhost", 1), ("Bob", "/O=OFFICE/CN=BOB", 2), ("Eve", "eve@localhost", 3)], identifier="<lunch@localhost>")
+        old.message(top, "Dentist", kind="IPM.Appointment", text="x", sender=("Ada", "ada@localhost"), date=when)
+        inner = old.item("Inside", text="Deep down", sender=("Eve", "eve@localhost"), date=when)
+        old.message(work, "Caf\u00e9 plans", html="<p>Gr\u00fc\u00dfe <img src='cid:pic1'></p>", sender=("Zo\u00eb", "zoe@localhost"), date=when + 60,
+                    files=[("report.bin", big, None), ("dot.png", PIXEL_DATA, "pic1")], inner=inner)
+        old.message(work, "Rich", rtf=b"{\\rtf1\\ansi\\ansicpg1252 Caf\\'e9\\par two}", sender=("Eve", "eve@localhost"), date=when)
+        path = folder / f"old {len(options)}{options.get('coding')}.pst"
+        path.write_bytes(old.build())
+        engine.news.clear()
+        engine.ask("import/file", {"account": 1, "path": str(path)})
+        return path, until(lambda: engine.news)[0]
+
+    for options in ({"coding": 1}, {"coding": 2, "wide": False}, {"coding": 0}):
+        for name in [name for name in server.folders if name.startswith("Import")]:
+            del server.folders[name]
+        path, result = bring(**options)
+        assert (result["added"], result["skipped"], result["failed"], result["problem"]) == (3, 1, 0, ""), result
+        mails = {}
+        for name, box in server.folders.items():
+            if name.startswith("Import"):
+                for mail in box.mails.values():
+                    mails[name.split("/", 1)[-1]] = mails.get(name.split("/", 1)[-1], []) + [(mail, email.message_from_bytes(mail.raw, policy=email.policy.default))]
+        assert set(mails) == {"Old mail", "Old mail/Work-2020"}, mails.keys()
+        stored, lunch = mails["Old mail"][0]
+        assert {"\\Seen", "\\Flagged"} <= stored.flags and lunch["Subject"] == "RE: Lunch" and lunch["Message-ID"] == "<lunch@localhost>"
+        assert lunch["From"] == "Grace <grace@localhost>" and lunch["To"] == "Ada <ada@localhost>" and "eve@localhost" in lunch["Bcc"], lunch.items()
+        assert lunch["Cc"].startswith("Bob <") and lunch["Date"].datetime.timestamp() == when and "At noon?" in lunch.get_content()
+        cafe = next(mail for _, mail in mails["Old mail/Work-2020"] if mail["Subject"].startswith("Caf"))
+        assert cafe["Subject"] == "Caf\u00e9 plans" and "Gr\u00fc\u00dfe" in cafe.get_body(("html",)).get_content()
+        parts = {part.get_filename(): part for part in cafe.walk() if part.get_filename()}
+        assert parts["report.bin"].get_content() == big and parts["dot.png"]["Content-ID"] == "<pic1>"
+        assert "Inside.eml" in parts, parts.keys()
+        rich = next(mail for _, mail in mails["Old mail/Work-2020"] if mail["Subject"] == "Rich")
+        assert rich.get_content().split() == ["Caf\u00e9", "two"], rich.get_content()
+    # Nothing in a damaged file may bring the program down.
+    whole = path.read_bytes()
+    for seed in range(60):
+        broken = bytearray(whole)
+        for spot in secrets.SystemRandom().sample(range(564, len(broken)), 200):
+            broken[spot] = secrets.randbelow(256)
+        path.write_bytes(broken[:len(broken) // 2] if seed % 10 == 0 else broken)
+        engine.news.clear()
+        kind = "import/file"
+        engine.process.stdin.write(kind + " " + json.dumps({"account": 1, "path": str(path)}) + "\n")
+        engine.process.stdin.flush()
+        if engine.answers.get(timeout=20)[0] == "ok":
+            until(lambda: engine.news)
+    path.write_bytes(b"x" * 1000)
+    assert engine.ask("import/file", {"account": 1, "path": str(path)}, ok=False)["code"] == "pst.format"
     engine.close()
 
 

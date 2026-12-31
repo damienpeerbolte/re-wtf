@@ -473,6 +473,12 @@ export default function DialogView({dialog}: {dialog: Dialog}) {
 
     return <Confirm title={t("eraseTitle")} text={`${what}. ${t("eraseText")}`} yes="eraseYes" work={() => erase(ids)} />;
   }
+  if (dialog.kind === "recall") {
+    const {id} = dialog;
+    const recall = () => ask("planner/recall", {mail: id}).then(() => showToast("recallAsked"));
+
+    return <Confirm title={t("recall")} text={t("recallText")} yes="recall" work={recall} />;
+  }
   if (dialog.kind === "create") {
     const {account, parent} = dialog;
     const inside = folders.find((folder) => folder.id === parent);

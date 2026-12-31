@@ -5,7 +5,7 @@ import {errorKey} from "../i18n";
 import {dispatch} from "../mailWindow";
 import {allZones, answerWords, canChange, exportFile, fieldsOf, firstFree, inviteWords, when, type Scope} from "../planner";
 import {showFailure, useStore} from "../store";
-import type {Answer, Busy, Collection, EventFields, Failure, PlannerItem} from "../types";
+import type {Answer, Busy, Collection, EventFields, Failure, PlannerItem, Room} from "../types";
 import {useText} from "../useText";
 import Button from "./Button";
 import Field, {Row} from "./Field";
@@ -38,6 +38,7 @@ export default function EventForm({start, collections, onClose}: Props) {
   const [busy, setBusy] = useState<Busy[] | null>(null);
   const [known, setKnown] = useState(0); // the first day that busy covers
   const [comment, setComment] = useState("");
+  const [rooms, setRooms] = useState<Room[] | null>(null);
 
   const {item} = start;
   const source = collections.find((one) => one.id === collection);
@@ -45,6 +46,23 @@ export default function EventForm({start, collections, onClose}: Props) {
   const open = mine && canChange(source);
   const targets = collections.filter(canChange);
   const change = (next: Partial<EventFields>) => setEvent({...event, ...next});
+  const owner = accounts.find((one) => one.id === source?.account)?.config;
+  const hasRooms = owner?.signIn?.provider === "microsoft" && owner.parts?.includes("rooms");
+  const findRooms = async () => {
+    try {
+      setRooms((await ask("planner/rooms", {account: source!.account})).items);
+    } catch (error) {
+      showFailure(error);
+    }
+  };
+  // A room is a guest that answers by itself. One at a time.
+  const book = (address: string) => {
+    const known = new Set((rooms ?? []).map((one) => one.address.toLowerCase()));
+    const room = rooms?.find((one) => one.address === address);
+    const people = event.people.filter((one) => !known.has(one.address.toLowerCase()));
+    const oldPlace = event.place === "" || (rooms ?? []).some((one) => one.name === event.place);
+    change({people: room ? [...people, {name: room.name, address: room.address}] : people, ...(oldPlace && {place: room?.name ?? ""})});
+  };
 
   // The four fields together make the start and end; null when one of them says nothing.
   const times = (): {start: number; end: number} | null => {
@@ -214,6 +232,15 @@ export default function EventForm({start, collections, onClose}: Props) {
           </div>
           {(source?.account !== 0 || event.people.length > 0) && <div className="form-part cal-guests">
             <Recipients label={t("guests")} people={event.people} onChange={(people) => change({people})} />
+            {hasRooms && (
+              <Row label={t("room")}>
+                {rooms === null ? <Button onClick={() => void findRooms()}>{t("showRooms")}</Button> : rooms.length === 0 ? <span className="form-hint">{t("noRooms")}</span> : (
+                  <Select value={rooms.find((one) => event.people.some((person) => person.address.toLowerCase() === one.address.toLowerCase()))?.address ?? ""}
+                    options={[["", t("off")], ...rooms.map((one) => [one.address, [one.name, one.building, one.seats > 0 && `${one.seats} ${t("seats")}`].filter(Boolean).join(", ")] as const)]}
+                    onChange={book} />
+                )}
+              </Row>
+            )}
             {event.people.some((one) => one.status) && event.people.map((one) => (
               <span key={one.address} className="form-hint">{`${one.name || one.address}: ${t(statusText(one.status || "needs-action"))}`}</span>
             ))}

@@ -1,5 +1,6 @@
 import {setFocus, type CrElement} from "@getcreact/creact";
 import type {WebMenu} from "./bridge";
+import {ask, failureOf} from "./host";
 import {commands, firstKey} from "./commands";
 import {dispatch} from "./mailWindow";
 import {openMenu, type MenuEntry, type MenuItem, type Point} from "./menu";
@@ -23,11 +24,16 @@ export function mailMenu(at: At, id: number): void {
   if (!getState().selected.has(id)) selectMail(id, "single");
   if (!hasMail(id)) return;
   const mail = getMail(id);
+  const {folders, accounts} = getState();
+  const folder = folders.find((entry) => entry.id === mail.folder);
+  const config = folder?.kind === "sent" ? accounts.find((account) => account.id === folder.account)?.config : undefined;
+  const recalls = config?.signIn?.provider === "microsoft" && config.parts?.includes("recall");
   openMenu(at, [
     command("reply"), command("replyAll"), command("forward"), "line",
     command(mail.unread ? "doRead" : "doUnread"), command("doFlag"), command("doPin"), command("doLabel"), command("doSnooze"), "line",
     command("doArchive"), command("doMove"), command("doCopy"), command("steps"), "line",
     command("mailToTask"), command("mailToEvent"), mail.address !== "" && copyItem("copyAddress", mail.address), "line",
+    recalls && {text: "recall", run: () => setDialog({kind: "recall", id})},
     command("ignoreThread"), command("blockSender"), command("doJunk"), command("doDelete", {hot: true}),
   ]);
 }
@@ -44,6 +50,10 @@ export function folderMenu(at: At, id: string): void {
       own && {text: "moveFolder", run: () => setDialog({kind: "place", folder: id})} as const,
       {text: settings.favorites.includes(id) ? "removeFavorite" : "addFavorite", run: () => toggleFavorite(id)} as const,
       {text: "copyFolderTo", run: () => setDialog({kind: "transfer", folder: id})} as const,
+      getState().accounts.find((account) => account.id === folder.account)?.config.imap.protocol !== "pop3" &&
+        {text: "importPst", run: () => void ask("files/importPst", {account: folder.account}).catch((error: unknown) => {
+          if (failureOf(error).code !== "cancelled") showFailure(error);
+        })} as const,
       {text: "serverFolders", run: () => setDialog({kind: "server", account: folder.account})} as const,
       "line" as const,
       (folder.kind === "trash" || folder.kind === "spam") && {text: "emptyThis", hot: true, run: () => askErase(idsIn(id))} as const,

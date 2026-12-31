@@ -1,3 +1,4 @@
+#define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS // the time limit
 #include "smime.h"
 
 #include "compose.h"
@@ -303,6 +304,30 @@ namespace smime {
 
     bool canSign(const std::string &address) { return forSigning(address) != nullptr; }
     bool canEncrypt(const std::string &address) { return forEncryption(address) != nullptr; }
+
+    std::string revocation(const std::string &certificate) {
+        const Certificate found(CertCreateCertificateContext(kEncoding, bytes(certificate), DWORD(certificate.size())));
+        if (!found) return "unknown";
+        HCERTCHAINENGINE engine = nullptr;
+        if (certificates().roots) {
+            CERT_CHAIN_ENGINE_CONFIG config{sizeof(config)};
+            config.hExclusiveRoot = certificates().roots;
+            if (!CertCreateCertificateChainEngine(&config, &engine)) return "unknown";
+        }
+        CERT_CHAIN_PARA wanted{sizeof(wanted)};
+        wanted.dwUrlRetrievalTimeout = 20'000; // for all of them together
+        constexpr DWORD flags = CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT | CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT;
+        const CERT_CHAIN_CONTEXT *chain = nullptr;
+        std::string state = "unknown";
+        if (CertGetCertificateChain(engine, found.get(), nullptr, nullptr, &wanted, flags, nullptr, &chain)) {
+            const DWORD errors = chain->TrustStatus.dwErrorStatus;
+            if (errors & CERT_TRUST_IS_REVOKED) state = "revoked";
+            else if (errors == CERT_TRUST_NO_ERROR && chain->rgpChain[0]->cElement > 1) state = "valid"; // one that vouches for itself was not asked about
+            CertFreeCertificateChain(chain);
+        }
+        if (engine) CertFreeCertificateChainEngine(engine);
+        return state;
+    }
 
     void keep(const std::string &certificate) {
         if (!CertAddEncodedCertificateToStore(certificates().others, X509_ASN_ENCODING, bytes(certificate), DWORD(certificate.size()),

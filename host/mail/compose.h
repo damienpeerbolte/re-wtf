@@ -29,6 +29,7 @@ namespace mime {
         std::string html; // empty for a mail in plain text
         std::string text;
         std::string priority; // "high", "low" or empty
+        std::string sensitivity; // "Personal", "Private", "Company-Confidential" or empty
         bool receipt = false; // asks for a read receipt
         std::vector<std::pair<std::string, std::string>> extra; // other headers
         std::vector<File> files;

@@ -228,6 +228,8 @@ button:focus-visible { outline: 2px solid var(--cool); outline-offset: -2px; }
 .people-groups { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; flex-shrink: 0; }
 .people-face { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background-color: var(--raise); color: var(--accent); font-size: 12px; font-weight: 700; flex-shrink: 0; }
 .people-face-big { width: 72px; height: 72px; font-size: 28px; }
+.people-photo { width: 30px; height: 30px; }
+.people-photo-big { width: 72px; height: 72px; }
 .people-open { background-color: var(--raise); }
 .people-side { width: 340px; }
 .people-card { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }

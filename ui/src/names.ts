@@ -1,4 +1,4 @@
-import {SNOOZED} from "./mailbox";
+import {SNOOZED, tabOf} from "./mailbox";
 import {errorKey, formatCount, type Lang, type Translate} from "./i18n";
 import {allMails, getMail, labelOf, personOf, searchOf, UNIFIED} from "./mailbox";
 import {getState} from "./store";
@@ -18,6 +18,8 @@ export function titleOf(id: string, t: Translate): string {
 
     return known === undefined ? person : getMail(known).from || person;
   }
+  const tab = tabOf(id);
+  if (tab) return t(tab.tab);
   const label = labelOf(id);
   if (label !== null) return getState().categories.find((category) => category.keyword === label)?.name ?? label;
   const folder = getState().folders.find((entry) => entry.id === id);

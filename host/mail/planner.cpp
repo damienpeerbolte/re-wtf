@@ -201,6 +201,51 @@ std::string Planner::answer(const std::string &name, const JsonObject &request, 
         }, [=](const NetError &error) { finish(false, Engine::failure(error)); });
         return "";
     }
+    if (name == "planner/filters" || name == "planner/filterAdd" || name == "planner/filterRemove" || name == "planner/senders" ||
+        name == "planner/rooms" || name == "planner/recall") {
+        int64_t account = number(request, L"account");
+        std::string messageId;
+        if (name == "planner/recall") {
+            const auto mail = engine_.store_.mail(number(request, L"mail"));
+            if (!mail) throw NetError("gone", "the mail is gone");
+            account = mail->account;
+            messageId = mail->messageId;
+        }
+        const auto sync = engine_.planners_.find(account);
+        if (sync == engine_.planners_.end()) throw NetError("offline", "the account is not running");
+        const Source::Filter filter{string(request, L"id"), string(request, L"from"), string(request, L"to"), string(request, L"subject"),
+                                    string(request, L"words"), "", flag(request, L"attachment"), strings(request, L"add"), strings(request, L"remove")};
+        sync->second->urgent("", [=](Source &source) {
+            const auto join = [](const auto &values, const auto &make) {
+                std::string result;
+                for (const auto &value: values) result += (result.empty() ? "" : ",") + make(value);
+                return "[" + result + "]";
+            };
+            const auto named = [](const Source::Named &one) { return R"({"id":)" + text::json(one.id) + R"(,"name":)" + text::json(one.name) + "}"; };
+            const auto word = [](const std::string &one) { return text::json(one); };
+            std::string result = "{}";
+            if (name == "planner/recall") source.recall(messageId);
+            if (name == "planner/filterAdd") source.addFilter(filter);
+            if (name == "planner/filterRemove") source.removeFilter(filter.id);
+            if (name == "planner/senders") result = R"({"items":)" + join(source.senders(), named) + "}";
+            if (name == "planner/rooms") {
+                result = R"({"items":)" + join(source.rooms(), [](const Source::Room &room) {
+                    return R"({"name":)" + text::json(room.name) + R"(,"address":)" + text::json(room.address) + R"(,"building":)" +
+                           text::json(room.building) + R"(,"seats":)" + std::to_string(room.seats) + "}";
+                }) + "}";
+            }
+            if (name == "planner/filters") {
+                result = R"({"filters":)" + join(source.filters(), [&](const Source::Filter &one) {
+                    return R"({"id":)" + text::json(one.id) + R"(,"from":)" + text::json(one.from) + R"(,"to":)" + text::json(one.to) +
+                           R"(,"subject":)" + text::json(one.subject) + R"(,"words":)" + text::json(one.words) + R"(,"forward":)" +
+                           text::json(one.forward) + R"(,"attachment":)" + text::json(one.attachment) + R"(,"add":)" + join(one.add, word) +
+                           R"(,"remove":)" + join(one.remove, word) + "}";
+                }) + R"(,"labels":)" + join(source.labels(), named) + "}";
+            }
+            finish(true, result);
+        }, [=](const NetError &error) { finish(false, Engine::failure(error)); });
+        return "";
+    }
     if (name == "planner/busy" || name == "planner/search") {
         const auto sync = engine_.planners_.find(number(request, L"account"));
         if (sync == engine_.planners_.end()) throw NetError("offline", "the account is not running");

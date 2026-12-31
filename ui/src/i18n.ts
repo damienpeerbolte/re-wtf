@@ -42,6 +42,7 @@ const ERRORS: Record<string, TextKey> = {
   late: "errLate", recipient: "errRecipient", sender: "errSender", tooLarge: "errTooLarge", unwanted: "errUnwanted",
   noKey: "errNoKey", noCertificate: "errNoCertificate", bcc: "errBcc", noVoice: "errNoVoice",
   unsure: "errUnsure", busy: "errBusy", nofolder: "errNoFolder", changed: "errChanged", format: "errFormat",
+  "pst.format": "errPstFormat", "pst.protected": "errPstFormat", "pst.damaged": "errPstDamaged", "pst.disk": "errDisk",
 };
 
 // The text for an error code from the host.

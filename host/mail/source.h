@@ -1,5 +1,6 @@
 #pragma once
 
+#include "stream.h"
 #include "store.h"
 
 #include <functional>
@@ -55,6 +56,29 @@ public:
     virtual std::vector<Found> search(const std::string &) { return {}; }
     // False when the server cannot answer by itself for someone who is away.
     virtual bool setAbsence(const Absence &) { return false; }
+
+    // A rule Gmail follows by itself.
+    struct Filter {
+        std::string id, from, to, subject, words, forward;
+        bool attachment = false;
+        std::vector<std::string> add, remove; // labels
+    };
+    struct Named {
+        std::string id, name;
+    };
+    struct Room {
+        std::string name, address, building;
+        int seats = 0;
+    };
+    virtual std::vector<Filter> filters() { throw NetError("denied", "this service has no filters"); }
+    virtual std::vector<Named> labels() { return {}; }
+    virtual void addFilter(const Filter &) { throw NetError("denied", "this service has no filters"); }
+    virtual void removeFilter(const std::string &) { throw NetError("denied", "this service has no filters"); }
+    // The addresses the service lets this account send from, besides its own. The id is the address.
+    virtual std::vector<Named> senders() { return {}; }
+    // Asks the service to take back a sent mail.
+    virtual void recall(const std::string &) { throw NetError("denied", "this service cannot recall mail"); }
+    virtual std::vector<Room> rooms() { return {}; }
 
     // Tells page by page what the server put in Focused and Other since link, with the link to go on from.
     using SortedPage = std::function<void(const std::vector<Sorted> &, const std::string &)>;

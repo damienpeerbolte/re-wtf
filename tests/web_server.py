@@ -148,6 +148,8 @@ class Provider:
         self.sorting, self.no_sorting, self.sorting_asked = [], True, []  # what the inbox delta tells, in order; no_sorting: not allowed
         self.good, self.refresh, self.pages, self.revoked = {}, None, 0, False
         self.writes = []
+        self.sent, self.recalled = {}, []  # message id and number of what can be recalled
+        self.filters = [{"id": "f/1", "criteria": {"from": "news@example.org"}, "action": {"addLabelIds": ["L1"], "removeLabelIds": ["INBOX"]}}]
         self.contacts = [{"id": "b", "changeKey": "1", "displayName": "Bob", "companyName": "Bob Inc", "emailAddresses": [{"address": "bob@example.org"}],
                           "mobilePhone": "+31 6", "businessPhones": [], "homePhones": []}] if self.microsoft else [
                          {"resourceName": "people/b", "etag": "1", "names": [{"displayName": "Bob"}], "organizations": [{"name": "Bob Inc"}],
@@ -224,7 +226,7 @@ class Provider:
         if self.microsoft and "Mail.ReadBasic" in scope and self.no_sorting:
             return fail("invalid_grant")
         token = secrets.token_hex(16)
-        for resource in (["sorting" if "Mail.ReadBasic" in scope else "data" if "graph" in scope else "mail"] if self.microsoft else ["mail", "data"]):
+        for resource in (["sorting" if "Mail.ReadBasic" in scope else "recall" if "Mail.ReadWrite" in scope else "rooms" if "Place." in scope else "data" if "graph" in scope else "mail"] if self.microsoft else ["mail", "data"]):
             self.good[resource] = token
         self.refresh = secrets.token_hex(16) if self.microsoft or not self.refresh else self.refresh
         claims = base64.urlsafe_b64encode(json.dumps({"email": "ada@localhost", "name": "Ada"}).encode()).decode().rstrip("=")
@@ -245,11 +247,31 @@ class Provider:
             on = min(at + 1, len(self.sorting))
             link = "@odata.nextLink" if on < len(self.sorting) else "@odata.deltaLink"
             return 200, {"Content-Type": "application/json"}, json.dumps({"value": self.sorting[at:on], link: f"{self.url.rstrip('/')}{path}?at={on}"})
+        reply = lambda value: (200, {"Content-Type": "application/json"}, json.dumps(value))
+        apart = {"/graph/places/microsoft.graph.room": "rooms", "/graph/me/mailFolders/sentitems/messages": "recall"}.get(path)
+        if self.microsoft and (apart or path.startswith("/beta/")):
+            if headers["Authorization"] != "Bearer " + self.good.get(apart or "recall", "?"): return 401, {}, "{}"
+            query = dict(urllib.parse.parse_qsl(query))
+            if apart == "rooms":
+                if "$skip" in query: return reply({"value": [{"displayName": "Attic", "emailAddress": "attic@example.org", "building": None, "capacity": None}]})
+                return reply({"value": [{"displayName": "Cellar", "emailAddress": "cellar@example.org", "building": "Main", "capacity": 8}],
+                              "@odata.nextLink": self.url.rstrip("/") + path + "?$skip=1"})
+            if apart == "recall":
+                return reply({"value": [{"id": number} for name, number in self.sent.items() if query["$filter"] == f"internetMessageId eq '{name}'"]})
+            assert method == "POST" and path.endswith("/recall")
+            self.recalled.append(urllib.parse.unquote(path.split("/")[-2]))
+            return 202, {}, ""
         if "data" not in self.good or headers["Authorization"] != "Bearer " + self.good["data"]:
             return 401, {}, "{}"
         query = dict(urllib.parse.parse_qsl(query))
-        reply = lambda value: (200, {"Content-Type": "application/json"}, json.dumps(value))
         path = urllib.parse.unquote(path)
+        if path.startswith("/gmail/users/me/settings/filters"):
+            if method == "GET": return reply({"filter": self.filters})
+            if method == "POST":
+                self.filters.append({"id": f"f/{len(self.filters) + 1}", **json.loads(body)})
+                return reply(self.filters[-1])
+            self.filters = [one for one in self.filters if one["id"] != path.split("/filters/")[1]]
+            return 204, {}, ""
         if method != "GET":
             done = self.write(method, path, query, json.loads(body) if body else {})
             return (404, {}, "{}") if done is None else (204, {}, "") if method == "DELETE" else reply(done)
@@ -277,6 +299,10 @@ class Provider:
                 case "/calendar/users/me/calendarList": return paged("items", [{"id": "ada@localhost", "summary": "Ada", "backgroundColor": "#ff0000"}])
                 case "/calendar/calendars/ada@localhost/events": return paged("items", self.events)
                 case "/people/people/me/connections": return paged("connections", self.contacts)
+                case "/gmail/users/me/labels": return reply({"labels": [{"id": "INBOX", "name": "INBOX", "type": "system"}, {"id": "L1", "name": "News", "type": "user"}]})
+                case "/gmail/users/me/settings/sendAs": return reply({"sendAs": [
+                    {"sendAsEmail": "ada@localhost", "isPrimary": True}, {"sendAsEmail": "info@example.org", "displayName": "Info", "verificationStatus": "accepted"},
+                    {"sendAsEmail": "other@example.org", "verificationStatus": "pending"}]})
                 case "/tasks/users/@me/lists": return paged("items", [{"id": "t", "title": "Tasks"}])
                 case "/tasks/lists/t/tasks": return paged("items", self.tasks)
             if path == "/people/people:searchDirectoryPeople":

@@ -15,6 +15,7 @@ const IS: Record<string, Test> = {
   read: (mail) => !mail.unread,
   flagged: (mail) => mail.flagged,
   pinned: (mail) => mail.pinned,
+  mentioned: (mail) => mail.mentioned,
   snoozed: (mail) => mail.snoozed > 0,
   bulk: (mail) => mail.bulk,
 };

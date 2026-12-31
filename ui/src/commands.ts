@@ -27,7 +27,7 @@ const panes = (["right", "bottom", "off"] as const).map(
 const densities = (["compact", "roomy"] as const).map(
   (density): Command => ({text: "density", detail: density, run: () => changeSettings({density})}),
 );
-const filters = (["all", "unread", "flagged", "attachment", "toMe", "focused", "other"] as const).map(
+const filters = (["all", "unread", "flagged", "attachment", "toMe", "mentioned", "focused", "other"] as const).map(
   (filter): Command => ({text: "goTo", detail: filter, run: () => store.setFilter(filter)}),
 );
 

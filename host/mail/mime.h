@@ -28,6 +28,8 @@ namespace mime {
 
     std::string htmlToText(std::string_view html);
     std::string preview(std::string_view text);
+    // Whether the text calls the owner of the address by name: a link to it that starts with an @.
+    bool mentions(std::string_view html, std::string_view text, const std::string &address);
     // True when a link shows one site and goes to another.
     bool hasMisleadingLink(std::string_view html);
 }

@@ -1,5 +1,5 @@
 import {useBridge, type CrBridge} from "@getcreact/creact";
-import type {Answer, Busy, ContactFields, DirectoryPerson, EventFields, Invitation, InviteWords, Part, PlannerItem, Reminder, TaskFields, Address, ListItem, ListKind, Verdict, Verdicts, DraftContent, DraftFile, MailHeader, OpenDraft, OutboxItem, Snippet, Account, AccountConfig, AccountStatus, Category, Color, Failure, FocusSender, Folder, Mail, MailBody, SecureBody, MailChange, Planner, PlannerStatus, Server} from "./types";
+import type {GmailFilter, Named, Room, Answer, Busy, ContactFields, DirectoryPerson, EventFields, Invitation, InviteWords, Part, PlannerItem, Reminder, TaskFields, Address, ListItem, ListKind, Verdict, Verdicts, DraftContent, DraftFile, MailHeader, OpenDraft, OutboxItem, Snippet, Account, AccountConfig, AccountStatus, Category, Color, Failure, FocusSender, Folder, Mail, MailBody, SecureBody, MailChange, Planner, PlannerStatus, Server} from "./types";
 
 // Messages between React and the C++ host. Keep in sync with AppRouter in host/main.cpp
 // and with host/mail/engine.cpp. Sizes are in UI pixels.
@@ -62,6 +62,8 @@ export type MailEvent =
   | {type: "mails/loaded"}
   | {type: "mails/new"; ids: number[]; snoozed?: boolean}
   | {type: "mails/refused"; count: number}
+  | {type: "import/progress"; done: number; total: number}
+  | {type: "import/done"; added: number; skipped: number; failed: number; stopped: boolean; problem: string}
   | {type: "folders"; account: number; folders: Folder[]}
   | ({type: "account/status"; id: number} & AccountStatus)
   | ({type: "planner/status"} & PlannerStatus)
@@ -127,6 +129,12 @@ export type AppQueries = {
   "planner/busy": {req: {account: number; addresses: string[]; from: number; to: number}; res: {items: Busy[]}};
   "planner/search": {req: {account: number; text: string}; res: {items: DirectoryPerson[]}};
   "planner/absence": {req: {account: number; text: string; from: number; until: number}; res: unknown};
+  "planner/filters": {req: {account: number}; res: {filters: GmailFilter[]; labels: Named[]}};
+  "planner/filterAdd": {req: {account: number} & Partial<GmailFilter>; res: object};
+  "planner/filterRemove": {req: {account: number; id: string}; res: object};
+  "planner/senders": {req: {account: number}; res: {items: Named[]}}; // the id is the address
+  "planner/recall": {req: {mail: number}; res: object};
+  "planner/rooms": {req: {account: number}; res: {items: Room[]}};
   "account/save": {req: {id?: number; config: AccountConfig} & Partial<Secrets>; res: {id: number}};
   "account/remove": {req: {id: number}; res: object};
   "sync/now": {req: void; res: object};
@@ -140,13 +148,17 @@ export type AppQueries = {
   "category/remove": {req: {id: number}; res: Category[]};
   "focus/set": {req: FocusSender; res: object};
   "mails/search": {req: {text: string}; res: number[]};
-  "mails/searchGmail": {req: {account: number; text: string}; res: number[]}; // by Google, with its own search terms
+  "mails/searchGmail": {req: {account: number; text: string; folder?: string}; res: number[]}; // by Google, with its own search terms
   "mails/searchServer": {req: {account: number; text: string}; res: number[]}; // the server also knows mail whose text is not here yet
   "mail/secure": {req: {id: number}; res: SecureBody};
   "secure/status": {req: {from: string; addresses: string[]}; res: {sign: boolean; missing: string[]}};
   "secure/keep": {req: {id: number}; res: object};
+  "secure/check": {req: {id: number}; res: {state: "valid" | "revoked" | "unknown"}}; // asks the issuer
+  "photo/show": {req: {data: string}; res: {src: string}}; // empty: not a picture
   "speech/start": {req: {text: string; language: string}; res: object}; // answers when the reading is over
   "speech/stop": {req: void; res: object};
+  "files/importPst": {req: {account: number}; res: object}; // answers when the file is open; the events tell the rest
+  "import/stop": {req: void; res: object};
   "files/text": {req: void; res: {name: string; text: string}}; // no name: cancelled
   "files/saveText": {req: {name: string; text: string}; res: {name: string}};
   "images/allow": {req: {address: string}; res: object};

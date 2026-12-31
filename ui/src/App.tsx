@@ -32,6 +32,7 @@ import {clicked, openLaunchLink, updateTray} from "./notifier";
 import {load, receive, setPalette, setReminders, useStore} from "./store";
 import {UNIFIED} from "./mailbox";
 import {loadZones} from "./planner";
+import {useSpokenFocus} from "./speech";
 import {themes} from "./themes";
 import * as titleBar from "./titleBar";
 
@@ -60,6 +61,7 @@ export default function App() {
   useEffect(() => mailWindow.connect((command) => bridge.dispatch(command)), [bridge]);
   useEffect(() => titleBar.connect((command) => bridge.dispatch(command)), [bridge]);
   useEffect(() => mailWindow.setHidden(panic), [panic]);
+  useSpokenFocus();
   useEffect(updateTray, [bridge, settings.tray, settings.lang, settings.tone]);
   useEffect(() => mailWindow.dispatch({type: "shell/counter", count: settings.counter ? unread : 0}), [bridge, settings.counter, unread]);
 

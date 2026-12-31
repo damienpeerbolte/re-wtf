@@ -88,7 +88,7 @@ const signed = (html: string) => (html ? `<div><br></div><div data-signature="1"
 // Opening and closing
 
 const EMPTY = {
-  replyTo: "", to: [], cc: [], bcc: [], subject: "", html: "", text: "", plain: false, priority: "", receipt: false, delivery: false,
+  replyTo: "", to: [], cc: [], bcc: [], subject: "", html: "", text: "", plain: false, priority: "", sensitivity: "", receipt: false, delivery: false,
   inReplyTo: "", references: "",
 } satisfies Partial<DraftContent>;
 

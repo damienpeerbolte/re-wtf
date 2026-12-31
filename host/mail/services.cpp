@@ -362,6 +362,38 @@ namespace {
             return true;
         }
 
+        void recall(const std::string &messageId) override {
+            need("recall");
+            if (messageId.empty()) throw NetError("gone", "this mail has no number to look for");
+            std::string id;
+            for (const char c: messageId.front() == '<' ? messageId : "<" + messageId + ">") id += c == '\'' ? "''" : std::string(1, c);
+            const std::string sent = "/me/mailFolders/sentitems/messages";
+            const JsonObject found = get(at("graph") + sent + "?$select=id&$top=1&$filter=" + http::escape("internetMessageId eq '" + id + "'"), {}, "recall");
+            std::string remote;
+            each(array(found, L"value"), [&](const JsonObject &entry) { remote = string(entry, L"id"); });
+            if (remote.empty()) throw NetError("gone", "it is not among the sent mail");
+            call("POST", at("beta") + sent + "/" + http::escape(remote) + "/recall", nullptr, {}, {}, "recall");
+        }
+
+        std::vector<Room> rooms() override {
+            need("rooms");
+            std::vector<Room> result;
+            const std::string start = at("graph") + "/places/microsoft.graph.room?$top=100", origin = Url::parse(start).origin();
+            std::string address = start;
+            for (int count = 0; count < 20 && !address.empty(); ++count) {
+                if (Url::parse(address).origin() != origin) throw NetError("protocol", "the next page is somewhere else");
+                const JsonObject json = get(address, {}, "rooms");
+                each(array(json, L"value"), [&](const JsonObject &entry) {
+                    Room room{string(entry, L"displayName"), string(entry, L"emailAddress"), string(entry, L"building"),
+                              int(std::clamp(number(entry, L"capacity"), 0.0, 100000.0))};
+                    if (!room.address.empty()) result.push_back(std::move(room));
+                });
+                address = string(json, L"@odata.nextLink");
+            }
+            std::ranges::sort(result, {}, [](const Room &room) { return text::lower(room.name); });
+            return result;
+        }
+
         void sorting(const std::string &link, const SortedPage &page) override {
             const std::string start = at("graph") + "/me/mailFolders/inbox/messages/delta?$select=internetMessageId,inferenceClassification";
             const std::string origin = Url::parse(start).origin();
@@ -389,6 +421,12 @@ namespace {
         }
 
     private:
+        // Without this part there is no permission to ask with.
+        void need(const char *part) const {
+            const std::vector<std::string> &parts = access_->provider().parts;
+            if (std::ranges::find(parts, part) == parts.end()) throw NetError("denied", "this is switched off for the account");
+        }
+
         static constexpr const char *kEventFields = "id,changeKey,iCalUId,seriesMasterId,subject,body,location,start,end,isAllDay,isCancelled,isOrganizer,"
             "attendees,organizer,responseStatus,isReminderOn,reminderMinutesBeforeStart,showAs,sensitivity,onlineMeeting,recurrence";
 
@@ -851,7 +889,71 @@ namespace {
             return true;
         }
 
+        std::vector<Filter> filters() override {
+            std::vector<Filter> result;
+            each(array(get(at("gmail") + "/users/me/settings/filters"), L"filter"), [&](const JsonObject &entry) {
+                const JsonObject when = object(entry, L"criteria"), then = object(entry, L"action");
+                Filter one{string(entry, L"id"), string(when, L"from"), string(when, L"to"), string(when, L"subject"), string(when, L"query"),
+                           string(then, L"forward"), flag(when, L"hasAttachment")};
+                // Shown with the words, the way Gmail writes it.
+                if (const std::string without = string(when, L"negatedQuery"); !without.empty()) one.words += (one.words.empty() ? "" : " ") + ("-{" + without + "}");
+                one.add = names(then, L"addLabelIds");
+                one.remove = names(then, L"removeLabelIds");
+                if (!one.id.empty()) result.push_back(std::move(one));
+            });
+            return result;
+        }
+
+        std::vector<Named> labels() override {
+            std::vector<Named> result;
+            each(array(get(at("gmail") + "/users/me/labels"), L"labels"), [&](const JsonObject &entry) {
+                if (string(entry, L"type") == "user") result.push_back({string(entry, L"id"), string(entry, L"name")});
+            });
+            std::ranges::sort(result, {}, [](const Named &label) { return text::lower(label.name); });
+            return result;
+        }
+
+        void addFilter(const Filter &filter) override {
+            JsonObject body, when, then;
+            const auto some = [&](const wchar_t *name, const std::string &value) { if (!value.empty()) put(when, name, value); };
+            some(L"from", filter.from);
+            some(L"to", filter.to);
+            some(L"subject", filter.subject);
+            some(L"query", filter.words);
+            if (filter.attachment) put(when, L"hasAttachment", true);
+            // Without a condition it would hold for all mail.
+            if (when.Size() == 0 || (filter.add.empty() && filter.remove.empty())) throw NetError("failed", "the filter is not complete");
+            if (!filter.add.empty()) put(then, L"addLabelIds", list(filter.add, word));
+            if (!filter.remove.empty()) put(then, L"removeLabelIds", list(filter.remove, word));
+            put(body, L"criteria", when);
+            put(body, L"action", then);
+            call("POST", at("gmail") + "/users/me/settings/filters", body);
+        }
+
+        void removeFilter(const std::string &id) override {
+            if (id.empty()) throw NetError("gone", "there is no such filter");
+            call("DELETE", at("gmail") + "/users/me/settings/filters/" + http::escape(id), nullptr);
+        }
+
+        std::vector<Named> senders() override {
+            std::vector<Named> result;
+            each(array(get(at("gmail") + "/users/me/settings/sendAs"), L"sendAs"), [&](const JsonObject &entry) {
+                const std::string state = string(entry, L"verificationStatus");
+                if (flag(entry, L"isPrimary") || (!state.empty() && state != "accepted")) return;
+                result.push_back({string(entry, L"sendAsEmail"), string(entry, L"displayName")});
+            });
+            return result;
+        }
+
     private:
+        static std::vector<std::string> names(const JsonObject &json, const wchar_t *name) {
+            std::vector<std::string> result;
+            for (const auto &entry: array(json, name)) {
+                if (entry.ValueType() == JsonValueType::String) result.push_back(text::clean(winrt::to_string(entry.GetString())));
+            }
+            return result;
+        }
+
         static constexpr const char *kTell = "?sendUpdates=all&conferenceDataVersion=1";
         static constexpr const char *kPersonFields = "names,emailAddresses,phoneNumbers,organizations,addresses,birthdays,biographies";
 

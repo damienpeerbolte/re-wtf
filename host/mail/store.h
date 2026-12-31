@@ -56,6 +56,7 @@ struct Mail {
     bool unread = false, flagged = false, pinned = false;
     bool serverUnread = false, serverFlagged = false;
     bool toMe = false;
+    bool mentioned = false; // the text calls the user by name with an @
     bool attachments = false;
     bool hasBody = false;
     bool bulk = false; // sent by a machine or to a list
@@ -196,7 +197,10 @@ public:
     std::optional<Mail> serverFlags(int64_t id, bool unread, bool flagged, const std::optional<std::string> &labels);
 
     std::vector<int64_t> withoutBody(int64_t account, int64_t since, int limit);
-    void setBody(int64_t id, const Body &body, const std::string &preview);
+    void setBody(int64_t id, const Body &body, const std::string &preview, bool mentioned = false);
+    // Mail with its text here that nobody looked through for the name of the user yet.
+    std::vector<int64_t> unreadMentions(int64_t account, int limit);
+    void setMentioned(int64_t id, bool mentioned);
     std::optional<Body> body(int64_t id);
     std::vector<Attachment> attachments(int64_t mail);
     std::optional<Attachment> attachment(int64_t id);

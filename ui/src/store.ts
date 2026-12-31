@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from "react";
 import type {MailEvent, Secrets} from "./bridge";
 import {ask, failureOf} from "./host";
-import {DEFAULT_LANG, errorKey, type Lang, type TextKey, type Tone} from "./i18n";
+import {DEFAULT_LANG, errorKey, translator, type Lang, type TextKey, type Tone} from "./i18n";
 import * as mailbox from "./mailbox";
 import {searchTest} from "./query";
 import {getMail, UNIFIED, type Filter, type List, type Sort} from "./mailbox";
@@ -17,6 +17,7 @@ export type Settings = {
   theme: ThemeId;
   effects: Effects;
   tone: Tone;
+  readFocus: boolean; // aloud
   lang: Lang;
   density: "compact" | "roomy";
   pane: Pane;
@@ -59,7 +60,7 @@ export type Dialog =
   | {kind: "erase"; ids: readonly number[]}
   | {kind: "search"; text: string}
   | {kind: "server"; account: number}
-  | {kind: "source"; id: number}
+  | {kind: "source" | "recall"; id: number}
   | {kind: "transfer"; folder: string}
   | {kind: "move" | "copy" | "labels" | "snooze" | "broom" | "steps" | "more"};
 
@@ -121,6 +122,7 @@ export const defaults: Settings = {
   theme: "acid",
   effects: "mid",
   tone: "raw",
+  readFocus: false,
   lang: DEFAULT_LANG,
   density: "roomy",
   pane: "right",
@@ -261,6 +263,7 @@ export const setView = (view: Exclude<View, "account">) =>
 export const editAccount = (editing: number | null) => set({view: "account", editing, palette: false});
 
 let toastId = 0;
+const IMPORT_TOAST = -1; // one that stays while its numbers change
 
 const toast = (text: TextKey, canUndo = false, detail?: string): Toast => ({id: ++toastId, text, detail, canUndo});
 
@@ -350,6 +353,16 @@ export function receive(event: MailEvent): void {
     showToast("notSent", event.subject);
   } else if (event.type === "outbox/notKept") {
     showToast("sentNotKept");
+  } else if (event.type === "import/progress") {
+    const detail = `${event.done} / ${event.total}`;
+    const action = {text: "stopImport", run: () => void ask("import/stop", undefined), ms: 600_000} as const;
+    set({toast: {...toast("importing", false, detail), id: IMPORT_TOAST, action}});
+  } else if (event.type === "import/done") {
+    const {added, skipped, failed} = event;
+    const counts: Record<string, number> = {added, skipped, failed};
+    const detail = translator(state.settings.lang, state.settings.tone)("importResult").replace(/\{(\w+)\}/g, (all, name: string) => String(counts[name] ?? all));
+    const text = event.problem ? "importBroke" : event.stopped ? "importStopped" : "importDone";
+    set({toast: {...toast(text, false, detail), action: {text: "close", run: () => {}, ms: 60_000}}});
   } else if (event.type === "mails/refused") {
     set({toast: toast("refusedByServer")});
   } else {
@@ -369,11 +382,14 @@ function flush(): void {
     const mail = incoming.get(id);
     if (mail) incoming.set(id, {...mail, ...change});
   }
+  const tab = mailbox.tabOf(state.folder);
+  const arrived = tab !== null && [...incoming.values()].some(({id, folder}) => folder === tab.inbox && !mailbox.hasMail(id));
   mailbox.apply(incoming.values(), leaving);
   incoming = new Map();
   leaving = new Set();
   update();
   flushCost = Date.now() - started;
+  if (tab && arrived) void openTab(tab.tab, tab.inbox);
 }
 
 let hidden = new Set<number>(); // moved away from a list that is not about one folder
@@ -457,6 +473,27 @@ export async function saveAccount(id: number | null, config: AccountConfig, secr
 // Lets Gmail search, with everything its own search box understands.
 export const searchGmail = (account: number, text: string) => searchAt("mails/searchGmail", account, text);
 
+let tabAsked = 0;
+
+// Only Google knows what is in which tab, so it is asked each time.
+export async function openTab(tab: mailbox.GmailTab, inbox: string): Promise<void> {
+  const account = state.folders.find(({id}) => id === inbox)?.account;
+  if (account === undefined) return;
+  const asked = ++tabAsked, {folder, view} = state;
+  const target = mailbox.tabFolder(tab, inbox);
+  const again = folder === target; // new mail came in while it is open
+  if (!again) set({toast: toast("askingGoogle")});
+  try {
+    const ids = await ask("mails/searchGmail", {account, folder: inbox, text: tab === "important" ? "is:important" : `category:${tab}`});
+    if (asked !== tabAsked || state.folder !== folder || state.view !== view) return; // you went on with something else
+    mailbox.setTabMail(ids);
+    if (again) update();
+    else openFolder(target);
+  } catch (error) {
+    if (!again) showFailure(error);
+  }
+}
+
 // Every other server looks through the text of all mail, also what is not on this computer yet.
 export const searchServer = (account: number, text: string) => searchAt("mails/searchServer", account, text);
 
@@ -517,6 +554,17 @@ function showList(folder: string, filter: Filter | null, sort: Sort): void {
   hidden = new Set();
   state = {...state, folder, filter, sort, open: new Set()};
   set({...listNow(), ...NOTHING_SELECTED, zero: false, view: "mail", editing: null, palette: false, dialog: null});
+}
+
+export const isGmail = ({config}: Account) => config.signIn?.provider === "google" || /\.(gmail|googlemail)\.com$/.test(config.imap.host);
+
+// The Gmail inbox that is open, also when one of its tabs is.
+export function gmailInbox({folder, folders, accounts}: State): string | null {
+  const inbox = mailbox.tabOf(folder)?.inbox ?? folder;
+  const found = folders.find(({id, kind}) => id === inbox && kind === "inbox");
+  const account = accounts.find(({id}) => id === found?.account);
+
+  return account && isGmail(account) ? inbox : null;
 }
 
 export const isInbox = (folder: string) =>

@@ -558,12 +558,12 @@ MailFolder AccountSync::folderOf(int64_t id) {
 }
 
 // The server refuses to touch a folder that is open.
-std::vector<int64_t> AccountSync::searchServer(Imap &imap, const std::string &terms, bool gmail) {
+std::vector<int64_t> AccountSync::searchServer(Imap &imap, const std::string &terms, bool gmail, int64_t only) {
     if (gmail && !imap.has("X-GM-EXT-1")) throw NetError("server", "this is not a Gmail server");
     if (!gmail && !imap.has("IMAP4REV1") && !imap.has("IMAP4REV2")) throw NetError("server", "this server cannot search");
     std::vector<int64_t> result;
     for (const MailFolder &folder: engine_.store_.folders(id_)) {
-        if (folder.role == "junk" || folder.role == "trash") continue;
+        if (only ? folder.id != only : folder.role == "junk" || folder.role == "trash") continue;
         const std::map<int64_t, int64_t> known = engine_.store_.uids(folder.id);
         if (known.empty()) continue;
         open(imap, folder.id);
@@ -913,6 +913,7 @@ Mail AccountSync::toMail(const Imap::Item &item, const MailFolder &folder) const
 // ---- Content ----
 
 void AccountSync::downloadBodies(Imap &imap) {
+    findMentions();
     if (config_.offlineDays <= 0) return;
     const int64_t since = now() - config_.offlineDays * kDay;
     std::set<int64_t> tried;
@@ -933,6 +934,26 @@ void AccountSync::downloadBodies(Imap &imap) {
             serveUrgent(imap);
         }
         if (!any) return;
+    }
+}
+
+bool AccountSync::mentions(const Body &body) const {
+    return mime::mentions(body.html, body.text, config_.address);
+}
+
+// Mail that was here before the app looked for mentions.
+void AccountSync::findMentions() {
+    Store &store = engine_.store_;
+    for (std::vector<int64_t> ids; !(ids = store.unreadMentions(id_, 200)).empty();) {
+        std::vector<Mail> found;
+        for (const int64_t id: ids) {
+            const std::optional<Body> body = store.body(id);
+            const bool mentioned = body && mentions(*body);
+            store.setMentioned(id, mentioned);
+            if (!mentioned) continue;
+            if (auto mail = store.mail(id)) found.push_back(std::move(*mail));
+        }
+        if (!found.empty()) engine_.emit(mailsEvent(found));
     }
 }
 
@@ -975,7 +996,7 @@ void AccountSync::fetchBody(Imap &imap, int64_t id) {
     }
     if (body.text.empty()) body.text = mime::htmlToText(body.html);
     const auto held = store.hold();
-    store.setBody(id, body, mime::preview(body.text));
+    store.setBody(id, body, mime::preview(body.text), mentions(body));
     if (auto updated = store.mail(id)) engine_.emit(mailsEvent({*updated}));
 }
 

@@ -29,11 +29,15 @@ namespace files {
         }
     }
 
-    std::vector<std::filesystem::path> choose(HWND owner, bool many) {
+    std::vector<std::filesystem::path> choose(HWND owner, bool many, const wchar_t *pattern) {
         const auto dialog = winrt::create_instance<IFileOpenDialog>(CLSID_FileOpenDialog);
         FILEOPENDIALOGOPTIONS options{};
         winrt::check_hresult(dialog->GetOptions(&options));
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | (many ? FOS_ALLOWMULTISELECT : 0));
+        if (pattern) {
+            const COMDLG_FILTERSPEC filter{pattern, pattern};
+            dialog->SetFileTypes(1, &filter);
+        }
         std::vector<std::filesystem::path> result;
         if (!ask(dialog.get(), owner)) return result;
         winrt::com_ptr<IShellItemArray> items;

@@ -49,6 +49,7 @@ export type DraftContent = {
   text: string;
   plain: boolean;
   priority: "high" | "low" | "";
+  sensitivity: "" | "Personal" | "Private" | "Company-Confidential";
   receipt: boolean; // asks the reader's program to say it was opened
   delivery: boolean; // asks the servers to say it arrived
   inReplyTo: string;
@@ -72,7 +73,12 @@ export type MailHeader = {
   votes: string; // the options, each percent-encoded, with ; between them
 };
 
-export type Part = "calendar" | "contacts" | "tasks";
+export type Part = "calendar" | "contacts" | "tasks" | "recall" | "rooms"; // the last two: permissions Microsoft gives apart
+export type GmailFilter = {
+  id: string; from: string; to: string; subject: string; words: string; forward: string; attachment: boolean; add: string[]; remove: string[];
+};
+export type Named = {id: string; name: string};
+export type Room = {name: string; address: string; building: string; seats: number};
 export type SignInProvider = "microsoft" | "google";
 
 export type Account = {id: number; config: AccountConfig};
@@ -138,6 +144,7 @@ export type Mail = {
   flagged: boolean;
   pinned: boolean;
   toMe: boolean;
+  mentioned: boolean; // the text calls you by name with an @
   attachments: boolean;
   snoozed: number; // above 0: hidden until then; below 0: came back at that time
   inference: 0 | 1 | 2; // where Microsoft put it: 1 Focused, 2 Other, 0 unknown

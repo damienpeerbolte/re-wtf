@@ -26,6 +26,8 @@ PlannerSync::PlannerSync(Engine &engine, int64_t id, const AccountConfig &config
       sorts_(access_ && access_->provider().name == "microsoft" && text::lower(config.imapUser) == text::lower(config.smtpUser)),
       interval_(DWORD(config.pollMinutes > 0 ? config.pollMinutes : 15) * 60'000),
       stop_(CreateEventW(nullptr, TRUE, FALSE, nullptr)), wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {
+    // Permissions among the parts, such as recalling mail, are nothing to fetch.
+    std::erase_if(kinds_, [](const std::string &kind) { return std::ranges::find(kKinds, kind) == kKinds.end(); });
     if (!access_) {
         std::erase_if(kinds_, [&](const std::string &kind) { return (kind == "contacts" ? carddav_ : caldav_).empty(); });
     }

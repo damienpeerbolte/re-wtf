@@ -78,6 +78,10 @@ namespace {
             if (wants("tasks")) result.push_back("https://graph.microsoft.com/Tasks.ReadWrite");
             // Asked for apart from the rest, so that everything else works without it.
             if (all || resource == "sorting") result.push_back("https://graph.microsoft.com/Mail.ReadBasic"); // Focused and Other
+            // Only for who asks for them: recalling needs more than reading, and an administrator has to approve the rooms.
+            const auto chosen = [&](const char *part) { return (all || resource == part) && std::ranges::find(provider.parts, part) != provider.parts.end(); };
+            if (chosen("recall")) result.push_back("https://graph.microsoft.com/Mail.ReadWrite");
+            if (chosen("rooms")) result.push_back("https://graph.microsoft.com/Place.Read.All");
         } else {
             if (mail) result = {"https://mail.google.com/"};
             if (wants("calendar")) result.push_back("https://www.googleapis.com/auth/calendar");
@@ -234,6 +238,7 @@ std::string oauth::Provider::address(const std::string &what) const {
         {"authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"},
         {"token", "https://login.microsoftonline.com/common/oauth2/v2.0/token"},
         {"graph", "https://graph.microsoft.com/v1.0"},
+        {"beta", "https://graph.microsoft.com/beta"},
     };
     static const std::map<std::string, std::string> kGoogle = {
         {"authorize", "https://accounts.google.com/o/oauth2/v2/auth"},

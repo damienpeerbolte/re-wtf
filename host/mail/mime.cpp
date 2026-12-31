@@ -329,6 +329,22 @@ namespace mime {
         return text::trim(out);
     }
 
+    bool mentions(std::string_view html, std::string_view text, const std::string &address) {
+        const std::string own = text::lower(address);
+        if (own.empty()) return false;
+        const std::string low = text::lower(html), link = "mailto:" + own;
+        for (size_t at = low.find(link); at != std::string::npos; at = low.find(link, at + 1)) {
+            const size_t after = at + link.size();
+            if (after >= low.size() || std::string_view("\"'?> ").find(low[after]) == std::string_view::npos) continue;
+            const size_t open = low.find('>', after);
+            const size_t close = open == std::string::npos ? open : low.find("</a", open);
+            if (close == std::string::npos) return false;
+            if (text::trim(htmlToText(std::string_view(html).substr(open + 1, close - open - 1))).starts_with('@')) return true;
+        }
+        const std::string plain = text::lower(text);
+        return plain.starts_with("@" + own) || plain.find(" @" + own) != std::string::npos || plain.find("\n@" + own) != std::string::npos;
+    }
+
     std::string preview(std::string_view text) {
         constexpr size_t kLength = 160;
         std::string out;
