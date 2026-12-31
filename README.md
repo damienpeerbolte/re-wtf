@@ -18,9 +18,6 @@
 
 ![A suspicious mail in RE:WTF, with the reasons why it can't be trusted](assets/screenshot.png)
 
-> [!WARNING]
-> Version 0.1.0 has only been tested against simulated servers, not with real accounts. Start with an account you can afford to lose.
-
 ## Why this one
 
 - **It stays yours.** The app talks straight to your own mail provider. Mail, search index and settings live on your PC.
