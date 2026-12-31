@@ -1,0 +1,22 @@
+{
+  "name": "rewtf-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@getcreact/creact": "1.0.0",
+    "react": "~19.3.0",
+    "react-reconciler": "~0.34.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vite-plugin-creact": "1.0.0"
+  }
+}
