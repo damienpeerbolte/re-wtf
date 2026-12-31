@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rewtf VERSION 0.1.0 LANGUAGES C CXX)
+project(rewtf VERSION 0.1.1 LANGUAGES C CXX)
 
 # The prebuilt SDK is release-only, and creact.hpp passes std:: types across the
 # DLL boundary, so a Debug build (different CRT) would crash.
@@ -40,7 +40,7 @@ add_executable(mail_tests EXCLUDE_FROM_ALL tests/mail_tests.cpp)
 target_compile_options(mail_tests PRIVATE /W4 /utf-8)
 target_link_libraries(mail_tests PRIVATE mail ncrypt)
 
-add_executable(rewtf host/main.cpp host/attachments.cpp host/editor_view.cpp host/files.cpp host/mail_view.cpp host/mail_window.cpp host/shell.cpp host/speech.cpp host/title_bar.cpp host/web_menu.cpp
+add_executable(rewtf WIN32 host/main.cpp host/attachments.cpp host/editor_view.cpp host/files.cpp host/mail_view.cpp host/mail_window.cpp host/shell.cpp host/speech.cpp host/title_bar.cpp host/web_menu.cpp
         host/web_common.cpp host/app.rc)
 target_compile_features(rewtf PRIVATE cxx_std_20)
 target_compile_definitions(rewtf PRIVATE APP_VERSION="${PROJECT_VERSION}" UNICODE NOMINMAX)
@@ -74,15 +74,17 @@ set(runtime ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
 list(FILTER runtime INCLUDE REGEX "/(msvcp140|msvcp140_atomic_wait|vcruntime140|vcruntime140_1)\\.dll$")
 # The folder with the mail and settings, as in kAppFolder of host/main.cpp. The tests use another one.
 set(APP_DATA_FOLDER "mailcreact" CACHE STRING "Folder that the uninstaller can erase")
+# The name in Windows' list of apps, the Start menu and of the folder. The tests use another one.
+set(INSTALL_NAME "RE-WTF" CACHE STRING "Name that the setup registers")
 string(REPLACE "." "," versionNumbers "${PROJECT_VERSION},0")
 
 foreach (name setup uninstall)
     add_executable(${name} WIN32 EXCLUDE_FROM_ALL setup/setup.cpp setup/install.cpp setup/setup.rc)
     target_compile_features(${name} PRIVATE cxx_std_20)
     target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /utf-8>)
-    target_compile_definitions(${name} PRIVATE UNICODE NOMINMAX WIN32_LEAN_AND_MEAN APP_VERSION="${PROJECT_VERSION}" APP_DATA_FOLDER="${APP_DATA_FOLDER}"
+    target_compile_definitions(${name} PRIVATE UNICODE NOMINMAX WIN32_LEAN_AND_MEAN APP_VERSION="${PROJECT_VERSION}" APP_DATA_FOLDER="${APP_DATA_FOLDER}" INSTALL_NAME="${INSTALL_NAME}"
             APP_VERSION_NUMBERS=${versionNumbers} SETUP_TITLE="RE:WTF ${name}")
-    target_link_libraries(${name} PRIVATE d2d1 dwrite dwmapi shell32 ole32 advapi32)
+    target_link_libraries(${name} PRIVATE d2d1 dwrite dwmapi shell32 ole32 advapi32 version)
     # Runs before anything else is installed: no runtime DLLs, and only DLLs of Windows itself.
     set_target_properties(${name} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded LINK_FLAGS "/DEPENDENTLOADFLAG:0x800 /MANIFEST:NO")
 endforeach ()

@@ -16,6 +16,13 @@ namespace install {
     // The folder of the copy that is installed now; empty when there is none.
     std::filesystem::path installedFolder();
     std::filesystem::path defaultFolder();
+
+    // The version of the copy in this folder, such as "0.1.0"; empty when it can't be read.
+    std::wstring versionIn(const std::filesystem::path &folder);
+    // Below 0 when `a` is older than `b`, 0 when they are the same. An unreadable version is the oldest.
+    int compareVersions(const std::wstring &a, const std::wstring &b);
+    // Starts the uninstaller of that copy, which asks for confirmation itself.
+    bool startUninstaller(const std::filesystem::path &folder);
     // The mail body and the editor need Microsoft's WebView2, which Windows 11 always has.
     bool hasWebView();
 

@@ -1,7 +1,7 @@
 #pragma once
 
 struct Texts {
-    const wchar_t *title, *intro, *update, *updateIntro, *folder, *change, *desktop, *install, *updateNow, *facts, *licence;
+    const wchar_t *title, *intro, *update, *updateIntro, *same, *sameIntro, *newer, *newerIntro, *onComputer, *inSetup, *reinstall, *folder, *change, *desktop, *install, *updateNow, *facts, *licence;
     const wchar_t *busy, *done, *doneIntro, *start, *close, *noWebView, *getWebView;
     const wchar_t *leaving, *leavingIntro, *erase, *eraseWarning, *remove, *removeAll, *removing, *removed, *removedIntro, *erasedIntro;
     const wchar_t *failed, *again, *running, *denied, *deniedRemove, *diskFull, *damaged, *other, *notOurs;
@@ -10,6 +10,9 @@ struct Texts {
 constexpr Texts kEnglish{
     L"GET IN.", L"Your mail, on your computer. No middleman.",
     L"NEW STUFF.", L"This replaces the program. Your mail, accounts and settings stay.",
+    L"ALREADY IN.", L"This version is already here. Install it again if something broke; your mail, accounts and settings stay.",
+    L"TOO OLD.", L"You already have a newer version. Keep that one, or uninstall it first.",
+    L"On this computer", L"In this setup", L"Reinstall",
     L"Folder", L"Change", L"Put an icon on the desktop", L"Install", L"Update",
     L"No admin rights. Nothing gets downloaded.", L"Free for non-commercial use. The licences come along in the folder.",
     L"HOLD ON.", L"YOU'RE IN.", L"RE:WTF is in your Start menu.", L"Start RE:WTF", L"Close",
@@ -29,6 +32,9 @@ constexpr Texts kEnglish{
 constexpr Texts kDutch{
     L"KOM ERIN.", L"Jouw mail, op jouw computer. Niemand ertussen.",
     L"NIEUW SPUL.", L"Dit vervangt het programma. Je mail, accounts en instellingen blijven staan.",
+    L"AL BINNEN.", L"Deze versie staat er al. Installeer hem opnieuw als er iets stuk is; je mail, accounts en instellingen blijven staan.",
+    L"TE OUD.", L"Je hebt al een nieuwere versie. Houd die, of verwijder hem eerst.",
+    L"Op deze computer", L"In deze setup", L"Herinstalleren",
     L"Map", L"Wijzigen", L"Zet een pictogram op het bureaublad", L"Installeren", L"Bijwerken",
     L"Geen beheerdersrechten nodig. Er wordt niets gedownload.", L"Gratis voor niet-commercieel gebruik. De licenties staan straks in de map.",
     L"MOMENT.", L"JE BENT BINNEN.", L"RE:WTF staat in je startmenu.", L"Start RE:WTF", L"Sluiten",

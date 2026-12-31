@@ -1,11 +1,14 @@
 #include "install.h"
 
 #include <windows.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <vector>
@@ -19,8 +22,8 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
     constexpr wchar_t kProgram[] = L"rewtf.exe", kUninstaller[] = L"uninstall.exe", kList[] = L"install.txt", kNew[] = L".new";
-    constexpr wchar_t kUninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RE-WTF";
-    constexpr wchar_t kShortcut[] = L"RE-WTF.lnk"; // a file name can't hold a colon
+    constexpr wchar_t kUninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" INSTALL_NAME;
+    constexpr wchar_t kShortcut[] = L"" INSTALL_NAME ".lnk"; // a file name can't hold a colon
     constexpr wchar_t kApp[] = L"" APP_DATA_FOLDER; // kAppFolder in host/main.cpp
 
     fs::path known(REFKNOWNFOLDERID id) {
@@ -103,14 +106,42 @@ namespace {
 }
 
 fs::path install::installedFolder() {
-    const fs::path folder = readValue(kUninstallKey, L"InstallLocation");
-    std::error_code failed;
-    return !folder.empty() && fs::exists(folder / kProgram, failed) ? folder : fs::path();
+    // The usual folder as well, for when only the registration got lost.
+    for (const fs::path &folder: {fs::path(readValue(kUninstallKey, L"InstallLocation")), defaultFolder()}) {
+        std::error_code failed;
+        if (isOurs(folder) && fs::exists(folder / kProgram, failed)) return folder;
+    }
+    return {};
 }
 
 fs::path install::defaultFolder() {
     const fs::path programs = known(FOLDERID_UserProgramFiles);
-    return programs.empty() ? programs : programs / L"RE-WTF";
+    return programs.empty() ? programs : programs / L"" INSTALL_NAME;
+}
+
+std::wstring install::versionIn(const fs::path &folder) {
+    const std::wstring file = (folder / kUninstaller).wstring();
+    const DWORD size = GetFileVersionInfoSizeW(file.c_str(), nullptr);
+    std::vector<std::byte> data(size);
+    VS_FIXEDFILEINFO *info = nullptr;
+    UINT length = 0;
+    if (!size || !GetFileVersionInfoW(file.c_str(), 0, size, data.data()) || !VerQueryValueW(data.data(), L"\\", reinterpret_cast<void **>(&info), &length) ||
+        length < sizeof(*info)) return {};
+    return std::to_wstring(HIWORD(info->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(info->dwFileVersionMS)) + L"." + std::to_wstring(HIWORD(info->dwFileVersionLS));
+}
+
+int install::compareVersions(const std::wstring &a, const std::wstring &b) {
+    const auto parts = [](const std::wstring &version) {
+        std::array<int, 3> numbers{};
+        swscanf_s(version.c_str(), L"%d.%d.%d", &numbers[0], &numbers[1], &numbers[2]);
+        return numbers;
+    };
+    const auto left = parts(a), right = parts(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+}
+
+bool install::startUninstaller(const fs::path &folder) {
+    return INT_PTR(ShellExecuteW(nullptr, L"open", (folder / kUninstaller).c_str(), nullptr, folder.c_str(), SW_SHOWNORMAL)) > 32;
 }
 
 bool install::hasWebView() {

@@ -64,6 +64,8 @@ namespace {
     Page page = Page::Start;
     install::Result result = install::Result::Done;
     install::Options options;
+    std::wstring installed; // the version that is on this computer already
+    int age = 0;            // that version compared with this setup: below 0 when it is older
     bool update = false, erase = false, webView = true;
     std::atomic<float> progress = 0;
     float shown = 0;    // how far the art is filled
@@ -166,10 +168,15 @@ namespace {
         if (FAILED(dialog->Show(window)) || FAILED(dialog->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return;
         // Always a folder of its own, so the files never mix with someone else's.
         const fs::path chosen = path;
-        options.folder = _wcsicmp(chosen.filename().c_str(), L"RE-WTF") == 0 ? chosen : chosen / L"RE-WTF";
+        options.folder = _wcsicmp(chosen.filename().c_str(), L"" INSTALL_NAME) == 0 ? chosen : chosen / L"" INSTALL_NAME;
         CoTaskMemFree(path);
     }
 #endif
+
+    void removeInstalled() {
+        if (install::startUninstaller(options.folder)) DestroyWindow(window);
+        else { result = install::Result::Failed; page = Page::Failed; }
+    }
 
     void startProgram() {
         ShellExecuteW(nullptr, L"open", (options.folder / L"rewtf.exe").c_str(), nullptr, options.folder.c_str(), SW_SHOWNORMAL);
@@ -208,7 +215,8 @@ namespace {
             if (erase) line(t->eraseWarning, top + 38, kHot);
             row({{{}, erase ? t->removeAll : t->remove, Look::Hot, run}, {{}, t->close, Look::Plain, quit}});
         } else if (page == Page::Start) {
-            float top = line(update ? t->updateIntro : t->intro, title(update ? t->update : t->title)) + 24;
+            float top = line(!update ? t->intro : age < 0 ? t->updateIntro : age ? t->newerIntro : t->sameIntro,
+                             title(!update ? t->title : age < 0 ? t->update : age ? t->newer : t->same)) + 24;
             text(t->folder, boldFont.Get(), {kLeft, top, right, top + 20}, kDim);
             top += 24;
             const float change = update ? 0 : widthOf(t->change, boldFont.Get()) + 28;
@@ -223,10 +231,23 @@ namespace {
             if (!update) {
                 buttons.push_back({{kLeft, top, right, top + 26}, t->desktop, Look::Check, [] { options.desktop = !options.desktop; }, options.desktop});
                 top += 42;
+            } else {
+                text(t->onComputer, boldFont.Get(), {kLeft, top, 230, top + 20}, kDim);
+                text(installed.empty() ? L"?" : installed, monoFont.Get(), {240, top, right, top + 20}, age > 0 ? kMain : kText, false, true);
+                top += 24;
+                text(t->inSetup, boldFont.Get(), {kLeft, top, 230, top + 20}, kDim);
+                text(L"" APP_VERSION, monoFont.Get(), {240, top, right, top + 20}, age < 0 ? kMain : kText, false, true);
+                top += 34;
             }
-            top = line(t->facts, top, kDim) + 2;
-            line(t->licence, top, kDim);
-            row({{{}, update ? t->updateNow : t->install, Look::Main, run}});
+            if (!update || age <= 0) {
+                top = line(t->facts, top, kDim) + 2;
+                line(t->licence, top, kDim);
+            }
+            const Button remove{{}, t->remove, Look::Hot, removeInstalled};
+            // An older program can't be trusted with the mail database of a newer one.
+            if (!update) row({{{}, t->install, Look::Main, run}});
+            else if (age > 0) row({remove, {{}, t->close, Look::Plain, quit}});
+            else row({{{}, age ? t->updateNow : t->reinstall, Look::Main, run}, remove});
         } else if (page == Page::Busy) {
             const float top = title(kUninstaller ? t->removing : t->busy);
             text(std::to_wstring(int(shown * 100)) + L"%", monoFont.Get(), {kLeft, top + 4, right, top + 40}, kMain);
@@ -492,9 +513,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     options.folder = folder;
     if (silent) return install::remove(folder, false, progress) == install::Result::Done ? 0 : 1;
 #else
-    const fs::path installed = install::installedFolder();
-    update = folder.empty() && !installed.empty();
-    options.folder = !folder.empty() ? folder : update ? installed : install::defaultFolder();
+    const fs::path found = install::installedFolder();
+    update = folder.empty() && !found.empty();
+    options.folder = !folder.empty() ? folder : update ? found : install::defaultFolder();
+    installed = install::versionIn(options.folder);
+    age = install::compareVersions(installed, L"" APP_VERSION);
+    if (silent && age > 0) return 1;
     if (silent) return install::add(options, progress) == install::Result::Done ? 0 : 1;
 #endif
     return show(instance);
