@@ -1,5 +1,5 @@
 // Everything the host told us about mail, kept outside React so 50,000 mails stay cheap.
-import type {FocusSender, Folder, Mail, MailChange} from "./types";
+import type {Account, FocusSender, Folder, Mail, MailChange} from "./types";
 
 export const UNIFIED = "unified";
 
@@ -11,7 +11,7 @@ const mails = new Map<number, Mail>();
 const crowd = new Map<number, number>(); // conversation -> how much mail, only from two up
 const alone = new Set<number>(); // conversations of one mail
 let newestFirst: number[] = [];
-let inboxes = new Set<string>();
+let inboxes = new Map<string, number>(); // folder -> account
 let unread: Record<string, number> = {[UNIFIED]: 0};
 let focusSenders = new Map<string, boolean>(); // what the user chose for a sender
 
@@ -53,7 +53,51 @@ export const setFocusSenders = (senders: readonly FocusSender[]) => {
   focusSenders = new Map(senders.map(({address, focused}) => [address.toLowerCase(), focused]));
 };
 export const setFocusSender = (address: string, focused: boolean) => focusSenders.set(address.toLowerCase(), focused);
-export const isFocused = (mail: Mail): boolean => focusSenders.get(mail.address.toLowerCase()) ?? !mail.bulk;
+
+let focusChoice = new Map<number, boolean | undefined>(); // what the user chose for a Microsoft account
+let outlook = new Set<number>(); // the Microsoft accounts
+const inferred = new Map<number, {known: number; other: number}>(); // per account, how much mail Microsoft sorted
+
+export const setAccounts = (accounts: readonly Account[]) => {
+  outlook = new Set(accounts.filter(({config}) => config.signIn?.provider === "microsoft").map(({id}) => id));
+  focusChoice = new Map(accounts.map(({id, config}) => [id, config.signIn?.provider === "microsoft" ? config.focusedInbox : undefined]));
+};
+
+function tally({account, inference}: Mail, by: 1 | -1): void {
+  if (!inference) return;
+  const {known, other} = inferred.get(account) ?? {known: 0, other: 0};
+  inferred.set(account, {known: known + by, other: inference === 2 ? other + by : other});
+}
+
+export const isInferred = (account: number): boolean => (inferred.get(account)?.known ?? 0) > 0;
+
+// Microsoft does not say whether Focused is on. With it off nothing ends up in Other.
+const splits = (account: number): boolean => focusChoice.get(account) ?? (!isInferred(account) || inferred.get(account)!.other > 0);
+
+// Whether Focused and Other mean anything in this folder.
+export function hasSplit(folder: string): boolean {
+  if (folder === UNIFIED) return inboxes.size === 0 || [...inboxes.values()].some(splits);
+  const account = inboxes.get(folder);
+
+  return account === undefined || splits(account);
+}
+
+// Whether the folder shows Outlook's own Focused, and opening on it hides no mail of other accounts.
+export function isOutlookFocused(folder: string): boolean {
+  const accounts = [...inboxes].filter(([id]) => folder === UNIFIED || id === folder).map(([, account]) => account);
+  const own = (account: number) => outlook.has(account) && splits(account) && (focusChoice.get(account) === true || isInferred(account));
+
+  return accounts.some(own) && accounts.every((account) => own(account) || !splits(account));
+}
+
+export function isFocused(mail: Mail): boolean {
+  if (!splits(mail.account)) return true;
+  const chosen = focusSenders.get(mail.address.toLowerCase());
+  if (chosen !== undefined) return chosen;
+  if (mail.inference) return mail.inference === 1;
+
+  return isInferred(mail.account) || !mail.bulk; // the app sorts by itself where Microsoft does not
+}
 
 // ---- Labels ----
 
@@ -92,13 +136,15 @@ function put(id: number, mail: Mail): void {
     if (old) leave(old.thread);
     join(mail.thread);
   }
+  if (old) tally(old, -1);
+  tally(mail, 1);
   count(old, -1);
   count(mail, 1);
   mails.set(id, mail);
 }
 
 export function setFolders(folders: readonly Folder[]): void {
-  inboxes = new Set(folders.filter((folder) => folder.kind === "inbox").map((folder) => folder.id));
+  inboxes = new Map(folders.filter((folder) => folder.kind === "inbox").map((folder) => [folder.id, folder.account]));
   unread = {[UNIFIED]: 0};
   for (const mail of mails.values()) count(mail, 1);
 }
@@ -132,6 +178,7 @@ export function apply(incoming: Iterable<Mail>, leaving: ReadonlySet<number>): v
   for (const id of leaving) {
     const mail = mails.get(id);
     if (!mail) continue;
+    tally(mail, -1);
     count(mail, -1);
     leave(mail.thread);
     mails.delete(id);

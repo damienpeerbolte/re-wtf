@@ -4,8 +4,8 @@ import {formatCount, monthLabel, shortDate, startOfDay, type Lang, type Translat
 import {useText} from "../useText";
 import {mailMenu} from "../menus";
 import {titleOf} from "../names";
-import {getMail, when, type Filter, type Sort} from "../mailbox";
-import {getState, isInbox, openCurrent, selectMail, setFilter, setOpen, setSort, useMail, useStore} from "../store";
+import {getMail, hasSplit, when, type Filter, type Sort} from "../mailbox";
+import {filterOf, getState, isInbox, openCurrent, selectMail, setFilter, setOpen, setSort, useMail, useStore} from "../store";
 import Icon from "./Icon";
 import Labels from "./Labels";
 
@@ -207,7 +207,7 @@ const SORT_TEXT = {date: "sortDate", oldest: "sortOldest", sender: "sortSender",
 export default function MessageList() {
   const t = useText();
   const folder = useStore((state) => state.folder);
-  const filter = useStore((state) => state.filter);
+  const filter = useStore(filterOf);
   const sort = useStore((state) => state.sort);
   const count = useStore((state) => state.total);
   const unread = useStore((state) => state.unread[folder] ?? 0);
@@ -215,6 +215,7 @@ export default function MessageList() {
 
   useStore((state) => state.folders);
   const inbox = isInbox(folder);
+  const split = useStore((state) => hasSplit(state.folder));
 
   const nextSort = SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length];
   const empty = filter !== "all" ? "emptyFilter" : inbox ? "emptyInbox" : "emptyFolder";
@@ -230,7 +231,7 @@ export default function MessageList() {
           <button className="sort" onClick={() => setSort(nextSort)}><span>{`${t("sortBy")}: ${t(SORT_TEXT[sort])}`}</span></button>
         </div>
         <div className="filters">
-          {(inbox ? INBOX_FILTERS : FILTERS).map((entry) => (
+          {(inbox && split ? INBOX_FILTERS : FILTERS).map((entry) => (
             <button key={entry} className={`chip${entry === filter ? " active" : ""}`} onClick={() => setFilter(entry)}>
               <span>{t(entry)}</span>
             </button>

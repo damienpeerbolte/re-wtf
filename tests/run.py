@@ -434,12 +434,12 @@ def test_upgrade(folder):
     ids = {m["id"]: m["subject"] for m in engine.mails.values()}
     engine.close()
     database = sqlite3.connect(folder / "mail.db", isolation_level=None)
-    for name in ("mails_thread", "mails_pending", "mails_snoozed"):
+    for name in ("mails_thread", "mails_pending", "mails_snoozed", "mails_message"):
         database.execute(f"DROP INDEX {name}")
     for name in ("refs", "labels", "server_labels", "thread", "bulk", "deleted", "snoozed"):
         database.execute(f"ALTER TABLE mails DROP COLUMN {name}")
     database.execute("ALTER TABLE folders DROP COLUMN delimiter")
-    for name in ("alarms", "lists", "verdicts", "ignored", "replied", "box_seen", "box_mails", "box_folders", "headers", "outbox_files", "outbox", "snippets", "people", "threads", "categories", "focus_senders", "items", "collections"):
+    for name in ("inference_state", "inference", "alarms", "lists", "verdicts", "ignored", "replied", "box_seen", "box_mails", "box_folders", "headers", "outbox_files", "outbox", "snippets", "people", "threads", "categories", "focus_senders", "items", "collections"):
         database.execute(f"DROP TABLE {name}")
     database.execute("CREATE INDEX mails_pending ON mails(account) WHERE folder <> server_folder")
     database.execute("PRAGMA user_version = 1")
@@ -829,7 +829,7 @@ def sign_in(folder, name):
     assert signed["address"] == server.user and signed["name"] == "Ada", signed
     assert "refresh" not in json.dumps(signed) and "secret" not in json.dumps(signed)
     scopes = result[-1]["scope"]
-    assert ("Calendars.ReadWrite" in scopes or "auth/calendar" in scopes) and "Mail." not in scopes and result[-1]["code_challenge_method"] == "S256" and "client-secret" not in str(result)
+    assert ("Calendars.ReadWrite" in scopes or "auth/calendar" in scopes) and "Mail." not in scopes.replace("graph.microsoft.com/Mail.ReadBasic", "") and result[-1]["code_challenge_method"] == "S256" and "client-secret" not in str(result)
 
     save = {"config": asking["config"], "signIn": signed["handle"]}
     tested = engine.ask("account/test", save)
@@ -901,6 +901,52 @@ def sign_in(folder, name):
 
 def test_microsoft(folder):
     sign_in(folder, "microsoft")
+
+
+def test_microsoft_sorting(folder):
+    """Focused and Other come from Microsoft, and nothing else suffers without that permission."""
+    provider = Provider("microsoft")
+    server = Server("ada@localhost", "", token=lambda: provider.good.get("mail"), features="IDLE MOVE UIDPLUS CONDSTORE SPECIAL-USE AUTH=XOAUTH2")
+    engine = Engine(str(folder / "mail.db"))
+    for name in ("One", "Two", "Three"):
+        server.add("INBOX", name, message_id=f"<{name}@x>")
+    place = lambda name, to, **more: {"id": "r" + name, "internetMessageId": f"<{name}@x>", "inferenceClassification": to, **more}
+    provider.sorting = [place("One", "focused"), place("Two", "other"), place("Later", "other")]
+    asking = {"config": {**config(server), "signIn": {"provider": "microsoft", "client": "the-client", "test": provider.url}, "parts": ["calendar"]},
+              "secret": "", "address": server.user}
+    user = threading.Thread(target=lambda: browser(engine.browse.get(timeout=10), True))
+    user.start()
+    signed = engine.ask("account/signin", asking)
+    user.join()
+    engine.ask("account/save", {"config": asking["config"], "signIn": signed["handle"]})
+    ready(engine)
+    planner_ready(engine)
+    places = lambda: {name: mail["inference"] for name, mail in engine.inside("INBOX").items()}
+    assert places() == {"One": 0, "Two": 0, "Three": 0} and planned(engine)["events"] and not provider.sorting_asked
+
+    # Allowed: every page is read, also about mail that is not here yet.
+    provider.no_sorting = False
+    engine.ask("sync/now")
+    until(lambda: places() == {"One": 1, "Two": 2, "Three": 0})
+    until(lambda: len(provider.sorting_asked) == 3)
+    assert "inferenceClassification" in provider.sorting_asked[0]["$select"]
+    server.add("INBOX", "Later", message_id="<Later@x>")
+    until(lambda: places().get("Later") == 2)
+
+    # A change can come without the message id. The question goes on where it stopped.
+    provider.sorting += [{"id": "rTwo", "inferenceClassification": "focused"}, {"id": "rOne", "@removed": {"reason": "deleted"}}]
+    engine.ask("sync/now")
+    until(lambda: places()["Two"] == 1)
+    until(lambda: provider.sorting_asked[-1] == {"at": "4"})
+    engine.close()
+
+    # Kept, and asked again from the start when the server forgot.
+    provider.sorting = [place("Three", "other")]
+    engine = Engine(str(folder / "mail.db"))
+    engine.ask("app/load")
+    ready(engine)
+    until(lambda: places()["Three"] == 2)
+    engine.close()
 
 
 def test_google(folder):

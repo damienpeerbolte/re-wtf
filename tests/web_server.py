@@ -145,6 +145,7 @@ class Provider:
 
     def __init__(self, name):
         self.microsoft = name == "microsoft"
+        self.sorting, self.no_sorting, self.sorting_asked = [], True, []  # what the inbox delta tells, in order; no_sorting: not allowed
         self.good, self.refresh, self.pages, self.revoked = {}, None, 0, False
         self.writes = []
         self.contacts = [{"id": "b", "changeKey": "1", "displayName": "Bob", "companyName": "Bob Inc", "emailAddresses": [{"address": "bob@example.org"}],
@@ -220,8 +221,10 @@ class Provider:
         both = "graph.microsoft.com" in scope and "outlook.office.com" in scope
         if both:
             return fail("invalid_scope")
+        if self.microsoft and "Mail.ReadBasic" in scope and self.no_sorting:
+            return fail("invalid_grant")
         token = secrets.token_hex(16)
-        for resource in (["data" if "graph" in scope else "mail"] if self.microsoft else ["mail", "data"]):
+        for resource in (["sorting" if "Mail.ReadBasic" in scope else "data" if "graph" in scope else "mail"] if self.microsoft else ["mail", "data"]):
             self.good[resource] = token
         self.refresh = secrets.token_hex(16) if self.microsoft or not self.refresh else self.refresh
         claims = base64.urlsafe_b64encode(json.dumps({"email": "ada@localhost", "name": "Ada"}).encode()).decode().rstrip("=")
@@ -232,6 +235,16 @@ class Provider:
         path, _, query = path.partition("?")
         if path == "/token":
             return self.token(dict(urllib.parse.parse_qsl(body, keep_blank_values=True)))
+        if self.microsoft and path == "/graph/me/mailFolders/inbox/messages/delta":
+            if "sorting" not in self.good or headers["Authorization"] != "Bearer " + self.good["sorting"]:
+                return 401, {}, "{}"
+            query = dict(urllib.parse.parse_qsl(query))
+            self.sorting_asked.append(query)
+            at = int(query.get("at", 0))
+            if at > len(self.sorting): return 410, {}, "{}"
+            on = min(at + 1, len(self.sorting))
+            link = "@odata.nextLink" if on < len(self.sorting) else "@odata.deltaLink"
+            return 200, {"Content-Type": "application/json"}, json.dumps({"value": self.sorting[at:on], link: f"{self.url.rstrip('/')}{path}?at={on}"})
         if "data" not in self.good or headers["Authorization"] != "Bearer " + self.good["data"]:
             return 401, {}, "{}"
         query = dict(urllib.parse.parse_qsl(query))

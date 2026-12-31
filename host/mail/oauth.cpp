@@ -67,7 +67,7 @@ namespace {
     // Only the chosen parts. Mail needs the full scope: there is no smaller one for IMAP.
     std::vector<std::string> scopes(const oauth::Provider &provider, const std::string &resource) {
         std::vector<std::string> result;
-        const bool microsoft = provider.name == "microsoft", mail = resource != "data", data = resource != "mail";
+        const bool microsoft = provider.name == "microsoft", all = resource.empty(), mail = all || resource == "mail", data = all || resource == "data";
         const auto wants = [&](const char *part) { return data && std::ranges::find(provider.parts, part) != provider.parts.end(); };
         if (microsoft) {
             if (mail) result = {"https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send"};
@@ -76,6 +76,8 @@ namespace {
             if (wants("contacts")) result.push_back("https://graph.microsoft.com/People.Read"); // the address book of the organisation
             if (data) result.push_back("https://graph.microsoft.com/MailboxSettings.ReadWrite"); // for automatic replies
             if (wants("tasks")) result.push_back("https://graph.microsoft.com/Tasks.ReadWrite");
+            // Asked for apart from the rest, so that everything else works without it.
+            if (all || resource == "sorting") result.push_back("https://graph.microsoft.com/Mail.ReadBasic"); // Focused and Other
         } else {
             if (mail) result = {"https://mail.google.com/"};
             if (wants("calendar")) result.push_back("https://www.googleapis.com/auth/calendar");

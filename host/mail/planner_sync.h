@@ -22,6 +22,7 @@ public:
     PlannerSync &operator=(const PlannerSync &) = delete;
 
     void syncSoon();
+    void sortSoon(); // new mail came in: ask what is Focused and what is Other
     std::string status(); // the last status event
 
     using Work = std::function<void(Source &)>;
@@ -39,6 +40,7 @@ private:
     std::unique_ptr<Source> open();
     void work();
     bool syncKind(Source &source, const std::string &kind);
+    void sort(Source &source);
     void setStatus(const std::string &state);
 
     Engine &engine_;
@@ -46,6 +48,7 @@ private:
     std::vector<std::string> kinds_;
     std::string caldav_, carddav_, user_, certificate_;
     std::shared_ptr<oauth::Access> access_;
+    bool sorts_; // the server sorts the inbox of this account
     DWORD interval_;
     HANDLE stop_, wake_;
     std::map<std::string, NetError> failures_; // by kind

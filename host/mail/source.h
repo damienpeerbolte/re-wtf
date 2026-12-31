@@ -2,6 +2,8 @@
 
 #include "store.h"
 
+#include <functional>
+
 // Where calendars, contacts and tasks come from. Throws NetError with extra codes. denied: the
 // account works, but not for this. changed: someone else was first; fetch it again before changing it.
 class Source {
@@ -53,4 +55,8 @@ public:
     virtual std::vector<Found> search(const std::string &) { return {}; }
     // False when the server cannot answer by itself for someone who is away.
     virtual bool setAbsence(const Absence &) { return false; }
+
+    // Tells page by page what the server put in Focused and Other since link, with the link to go on from.
+    using SortedPage = std::function<void(const std::vector<Sorted> &, const std::string &)>;
+    virtual void sorting(const std::string &, const SortedPage &) {}
 };

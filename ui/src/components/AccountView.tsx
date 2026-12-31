@@ -5,6 +5,7 @@ import {ask, failureOf} from "../host";
 import {errorKey, type TextKey} from "../i18n";
 import {MICROSOFT_CLIENT} from "../registrations";
 import {useText} from "../useText";
+import {isInferred} from "../mailbox";
 import {getState, removeAccount, saveAccount, setView, showToast, useStore} from "../store";
 import type {AccountConfig, Failure, Part, Security, Server, SignInProvider} from "../types";
 import Button from "./Button";
@@ -280,6 +281,7 @@ export default function AccountView({id}: {id: number | null}) {
   const t = useText();
   const stored = useStore((state) => state.accounts.find((account) => account.id === id)?.config);
   const first = useStore((state) => state.accounts.length === 0);
+  const sorted = useStore((state) => state.revision >= 0 && id !== null && isInferred(id));
   const [config, setConfig] = useState(stored ?? NEW);
   const [behalf, setBehalf] = useState((stored?.behalf ?? []).map((one) => (one.name ? `${one.name} <${one.address}>` : one.address)).join(", "));
   const [shared, setShared] = useState(stored?.signIn?.provider === "microsoft" && stored.address !== stored.smtp.user ? stored.address : "");
@@ -564,6 +566,12 @@ export default function AccountView({id}: {id: number | null}) {
             <Options label={t("period")} value={config.days} options={[[0, t("everything")], [365, t("year")], [90, t("quarter")], [30, t("month")]]} onChange={(days) => change({days})} />
             <Options label={t("offlineCopy")} value={config.offlineDays} options={[[36_500, t("everything")], [365, t("year")], [30, t("month")], [0, t("off")]]} onChange={(offlineDays) => change({offlineDays})} />
             <Options label={t("checkEvery")} value={config.pollMinutes} options={[[0, t("instantly")], [5, t("every5")], [15, t("every15")], [60, t("every60")]]} onChange={(pollMinutes) => change({pollMinutes})} />
+            {config.signIn?.provider === "microsoft" && (
+              <>
+                <Options label={t("focusedInbox")} value={config.focusedInbox} options={[[undefined, t("automatic")], [true, t("on")], [false, t("off")]]} onChange={(focusedInbox) => change({focusedInbox})} />
+                <span className="form-hint">{t(id !== null && !sorted && config.imap.user === config.smtp.user ? "focusedSignIn" : "focusedHint")}</span>
+              </>
+            )}
           </div>
 
           {failures.imap && <Problem check="imap" failure={failures.imap} onTrust={trust("imap")} />}

@@ -218,7 +218,7 @@ export default function SettingsView() {
       <Accounts />
       <span className="settings-sub">{t("mails")}</span>
       <Choice name="threads" title={t("conversations")} options={[[true, t("grouped")], [false, t("separate")]]} />
-      <Choice name="startFocused" title={t("inboxOpens")} options={[[false, t("all")], [true, t("focused")]]} />
+      <Choice name="inboxOpens" title={t("inboxOpens")} options={[["outlook", t("focusedOutlook")], ["all", t("all")], ["focused", t("focused")]]} />
       <div className="setting">
         <span className="setting-title">{t("organize")}</span>
         <div className="setting-options"><Button onClick={() => setView("organize")}>{t("open")}</Button></div>

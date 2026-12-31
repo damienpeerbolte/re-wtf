@@ -145,10 +145,21 @@ namespace {
         PRAGMA user_version = 5;
     )";
 
+    // Focused or Other as Microsoft sorted it. Kept apart from the mail: either may come in first.
+    constexpr const char *kSchema7 = R"(
+        CREATE TABLE inference(account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE, remote TEXT NOT NULL,
+            message_id TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY(account, remote)) WITHOUT ROWID;
+        CREATE INDEX inference_message ON inference(account, message_id);
+        CREATE TABLE inference_state(account INTEGER PRIMARY KEY REFERENCES accounts ON DELETE CASCADE, link TEXT NOT NULL);
+        CREATE INDEX mails_message ON mails(account, message_id);
+        PRAGMA user_version = 7;
+    )";
+
     constexpr const char *kMailColumns =
         "id, account, folder, server_folder, uid, message_id, subject, from_name, from_address, recipients, preview, "
         "date, unread, flagged, pinned, server_unread, server_flagged, to_me, attachments, has_body, signals, "
-        "refs, labels, server_labels, thread, bulk, deleted, snoozed";
+        "refs, labels, server_labels, thread, bulk, deleted, snoozed, "
+        "(SELECT place FROM inference i WHERE i.account = mails.account AND i.message_id = mails.message_id LIMIT 1)";
 
     Mail readMail(const Query &row) {
         Mail mail;
@@ -180,6 +191,7 @@ namespace {
         mail.bulk = row.flag(25);
         mail.deleted = row.flag(26);
         mail.snoozed = row.number(27);
+        mail.inference = int(row.number(28));
         return mail;
     }
 
@@ -212,14 +224,15 @@ Store::Store(const std::string &path) {
     version.next();
     const int64_t found = version.number(0);
     version.next();
-    if (found < 6) {
+    if (found < 7) {
         Transaction transaction(db_);
         if (found < 1) run(kSchema);
         if (found < 2) run(kSchema2);
         if (found < 3) run(kSchema3);
         if (found < 4) run(kSchema4);
         if (found < 5) run(kSchema5);
-        run(kSchema6);
+        if (found < 6) run(kSchema6);
+        run(kSchema7);
         transaction.done();
     }
 }
@@ -373,6 +386,7 @@ void Store::add(std::vector<Mail> &mails) {
     Query part(db_, "INSERT INTO parts(mail, section, kind, mime, charset, encoding, name, content_id, size) "
                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)");
     Query words(db_, "INSERT INTO words(rowid, subject, people, body) VALUES(?, ?, ?, '')");
+    Query place(db_, "SELECT place FROM inference WHERE account = ? AND message_id = ? LIMIT 1");
     std::set<int64_t> changed;
     for (Mail &mail: mails) {
         if (moved.with(mail.serverFolder, mail.messageId).next()) {
@@ -394,6 +408,7 @@ void Store::add(std::vector<Mail> &mails) {
             part.with(mail.id, p.section, p.kind, p.mime, p.charset, p.encoding, p.name, p.contentId, p.size).run();
         }
         words.with(mail.id, mail.subject, people(mail)).run();
+        if (place.with(mail.account, mail.messageId).next()) mail.inference = int(place.number(0));
     }
     for (Mail &mail: mails) {
         if (changed.erase(mail.id)) mail = *this->mail(mail.id);
@@ -692,6 +707,53 @@ std::vector<SenderChoice> Store::focusSenders() {
 void Store::setFocus(const std::string &address, bool focused) {
     std::lock_guard lock(mutex_);
     Query(db_, "INSERT OR REPLACE INTO focus_senders VALUES(?, ?)").with(text::lower(address), focused).run();
+}
+
+std::string Store::sortingLink(int64_t account) {
+    std::lock_guard lock(mutex_);
+    Query row(db_, "SELECT link FROM inference_state WHERE account = ?");
+    return row.with(account).next() ? row.string(0) : std::string();
+}
+
+void Store::forgetSorting(int64_t account) {
+    std::lock_guard lock(mutex_);
+    Transaction transaction(db_);
+    Query(db_, "DELETE FROM inference WHERE account = ?").with(account).run();
+    Query(db_, "DELETE FROM inference_state WHERE account = ?").with(account).run();
+    transaction.done();
+}
+
+std::vector<Mail> Store::sorted(int64_t account, const std::vector<Sorted> &places, const std::string &link) {
+    std::lock_guard lock(mutex_);
+    std::set<std::string> changed;
+    Transaction transaction(db_);
+    Query known(db_, "SELECT message_id, place FROM inference WHERE account = ? AND remote = ?");
+    Query save(db_, "INSERT OR REPLACE INTO inference(account, remote, message_id, place) VALUES(?, ?, ?, ?)");
+    Query remove(db_, "DELETE FROM inference WHERE account = ? AND remote = ?");
+    for (const Sorted &one: places) {
+        if (one.gone) {
+            remove.with(account, one.remote).run();
+            continue;
+        }
+        std::string message = one.messageId;
+        int64_t before = 0;
+        if (known.with(account, one.remote).next()) {
+            if (message.empty()) message = known.string(0);
+            before = known.number(1);
+        }
+        // A change may come without what stayed the same.
+        if (message.empty() || one.place == 0 || one.place == before) continue;
+        save.with(account, one.remote, message, one.place).run();
+        changed.insert(message);
+    }
+    Query(db_, "INSERT OR REPLACE INTO inference_state(account, link) VALUES(?, ?)").with(account, link).run();
+    transaction.done();
+    std::vector<Mail> result;
+    Query row(db_, std::string("SELECT ") + kMailColumns + " FROM mails WHERE account = ? AND message_id = ? AND deleted = 0");
+    for (const std::string &message: changed) {
+        for (row.with(account, message); row.next();) result.push_back(readMail(row));
+    }
+    return result;
 }
 
 std::vector<std::string> Store::imageSenders() {

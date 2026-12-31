@@ -23,7 +23,7 @@ export type Settings = {
   listWidth: number;
   listHeight: number;
   threads: boolean; // group mail by conversation
-  startFocused: boolean; // an inbox opens on Focused instead of everything
+  inboxOpens: "outlook" | "all" | "focused"; // outlook: on Focused where Outlook sorts the mail, on everything elsewhere
   favorites: string[];
   order: number[]; // accounts, the first one is the default for new mail
   undoSend: number; // seconds
@@ -90,7 +90,7 @@ type State = {
   palette: boolean;
   panic: boolean;
   folder: string;
-  filter: Filter;
+  filter: Filter | null; // null: what the settings say for this folder
   sort: Sort;
   rows: readonly number[]; // mail ids in list order
   groups: List["groups"];
@@ -127,7 +127,7 @@ export const defaults: Settings = {
   listWidth: 430,
   listHeight: 340,
   threads: true,
-  startFocused: false,
+  inboxOpens: "outlook",
   favorites: [],
   collapsed: [],
   order: [],
@@ -158,7 +158,9 @@ export const defaults: Settings = {
 
 function loadSettings(): Settings {
   try {
-    return {...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")};
+    const {startFocused, ...saved} = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+
+    return {...defaults, ...(startFocused ? {inboxOpens: "focused"} : {}), ...saved}; // startFocused: up to 0.1.2
   } catch {
     return defaults;
   }
@@ -184,7 +186,7 @@ let state: State = {
   palette: false,
   panic: false,
   folder: UNIFIED,
-  filter: "all",
+  filter: null,
   sort: "date",
   rows: [],
   groups: new Map(),
@@ -232,7 +234,7 @@ export function changeSettings(change: Partial<Settings>): void {
   const settings = {...state.settings, ...change};
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   set({settings});
-  if (change.threads !== undefined) update();
+  if (change.threads !== undefined || change.inboxOpens !== undefined) update();
 }
 
 const toggled = (list: string[], item: string) =>
@@ -376,12 +378,21 @@ function flush(): void {
 
 let hidden = new Set<number>(); // moved away from a list that is not about one folder
 
+// Focused and Other fall away while no account in the folder uses them.
+export function filterOf({folder, filter: chosen, settings: {inboxOpens}}: State): Filter {
+  const focused = inboxOpens === "focused" ? isInbox(folder) : inboxOpens === "outlook" && mailbox.isOutlookFocused(folder);
+  const filter = chosen ?? (focused ? "focused" : "all");
+
+  return (filter === "focused" || filter === "other") && !mailbox.hasSplit(folder) ? "all" : filter;
+}
+
 const listNow = (keep?: ReadonlySet<number>): List =>
-  mailbox.listMails({...state, threads: state.settings.threads, keep, hide: hidden});
+  mailbox.listMails({...state, filter: filterOf(state), threads: state.settings.threads, keep, hide: hidden});
 
 // Rebuilds the list after mail came or went, and drops selected mail that is gone.
 function update(next: Partial<State> = {}): void {
-  const keep = state.filter === "all" ? undefined : new Set([...state.rows, ...state.heads.keys()]);
+  // Mail you read stays in Unread, but what turns out to be Other must leave Focused.
+  const keep = ["all", "focused", "other"].includes(filterOf(state)) ? undefined : new Set([...state.rows, ...state.heads.keys()]);
   const list = listNow(keep);
   const {rows} = list;
   let selection: Partial<State> = {};
@@ -415,7 +426,7 @@ export async function load(): Promise<void> {
     const {accounts, folders, statuses, imageSenders, categories, focusSenders} = await ask("app/load", undefined);
     mailbox.setFolders(folders);
     mailbox.setFocusSenders(focusSenders);
-    if (state.settings.startFocused) set({filter: "focused"});
+    mailbox.setAccounts(accounts);
     update({
       accounts: sorted(accounts),
       outbox,
@@ -438,9 +449,9 @@ export async function load(): Promise<void> {
 export async function saveAccount(id: number | null, config: AccountConfig, secrets: Partial<Secrets> = {}): Promise<void> {
   const saved = await ask("account/save", {id: id ?? undefined, config, ...secrets});
   const account = {id: saved.id, config};
-  set({
-    accounts: id === null ? [...state.accounts, account] : state.accounts.map((entry) => (entry.id === id ? account : entry)),
-  });
+  const accounts = id === null ? [...state.accounts, account] : state.accounts.map((entry) => (entry.id === id ? account : entry));
+  mailbox.setAccounts(accounts);
+  update({accounts});
 }
 
 // Lets Gmail search, with everything its own search box understands.
@@ -490,7 +501,7 @@ export async function removeAccount(id: number): Promise<void> {
   const folders = state.folders.filter((folder) => folder.account !== id);
   mailbox.setFolders(folders);
   lastChange = null;
-  update({accounts, folders, planners, plannerRevision: state.plannerRevision + 1, canUndo: false, folder: UNIFIED, filter: "all"});
+  update({accounts, folders, planners, plannerRevision: state.plannerRevision + 1, canUndo: false, folder: UNIFIED, filter: null});
   update(); // the rows of the folder just chosen
   if (accounts.length === 0) editAccount(null);
 }
@@ -502,7 +513,7 @@ export async function allowImages(address: string): Promise<void> {
 
 // ---- List and selection ----
 
-function showList(folder: string, filter: Filter, sort: Sort): void {
+function showList(folder: string, filter: Filter | null, sort: Sort): void {
   hidden = new Set();
   state = {...state, folder, filter, sort, open: new Set()};
   set({...listNow(), ...NOTHING_SELECTED, zero: false, view: "mail", editing: null, palette: false, dialog: null});
@@ -511,8 +522,7 @@ function showList(folder: string, filter: Filter, sort: Sort): void {
 export const isInbox = (folder: string) =>
   folder === UNIFIED || state.folders.some((entry) => entry.id === folder && entry.kind === "inbox");
 
-export const openFolder = (folder: string) =>
-  showList(folder, state.settings.startFocused && isInbox(folder) ? "focused" : "all", state.sort);
+export const openFolder = (folder: string) => showList(folder, null, state.sort);
 export const setFilter = (filter: Filter) => showList(state.folder, filter, state.sort);
 export const setSort = (sort: Sort) => showList(state.folder, state.filter, sort);
 

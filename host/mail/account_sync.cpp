@@ -796,6 +796,7 @@ void AccountSync::syncFolder(Imap &imap, MailFolder folder) {
         serveUrgent(imap);
     }
     if (!arrived.empty()) {
+        if (folder.role == "inbox") engine_.sortSoon(id_);
         engine_.organizer_->arrived(folder, arrived, [&](int64_t mail, bool body) {
             if (body) fetchBody(imap, mail);
             else fetchHeader(imap, mail);

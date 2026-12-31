@@ -82,6 +82,7 @@ private:
     void start(const AccountRow &account);
     void emit(const std::string &json) const { output_.event(json); }
     std::string overview();
+    void sortSoon(int64_t account); // new mail in the inbox
     void planned(int64_t account); // something in the calendar, contacts or tasks is different
     std::string signIn(const oauth::Provider &provider, const std::string &hint);
     // Tokens for a sign-in that was just done, or for a stored account. Empty for accounts with a password.

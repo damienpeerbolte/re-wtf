@@ -21,7 +21,10 @@ namespace {
 PlannerSync::PlannerSync(Engine &engine, int64_t id, const AccountConfig &config, std::shared_ptr<oauth::Access> access)
     : engine_(engine), id_(id), kinds_(config.parts), caldav_(config.caldav), carddav_(config.carddav),
       user_(config.davUser.empty() ? config.imapUser : config.davUser), certificate_(config.davCertificate),
-      access_(std::move(access)), interval_(DWORD(config.pollMinutes > 0 ? config.pollMinutes : 15) * 60'000),
+      access_(std::move(access)),
+      // The service only tells about the mailbox of who signed in, not about a shared one.
+      sorts_(access_ && access_->provider().name == "microsoft" && text::lower(config.imapUser) == text::lower(config.smtpUser)),
+      interval_(DWORD(config.pollMinutes > 0 ? config.pollMinutes : 15) * 60'000),
       stop_(CreateEventW(nullptr, TRUE, FALSE, nullptr)), wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {
     if (!access_) {
         std::erase_if(kinds_, [&](const std::string &kind) { return (kind == "contacts" ? carddav_ : caldav_).empty(); });
@@ -47,6 +50,33 @@ void PlannerSync::syncSoon() {
         wanted_ = true;
     }
     SetEvent(wake_);
+}
+
+void PlannerSync::sortSoon() {
+    if (sorts_) urgent("", [this](Source &source) { sort(source); }, [](const NetError &) {});
+}
+
+// Never a problem to show: without an answer the app sorts by itself, and the next round asks again.
+void PlannerSync::sort(Source &source) {
+    const auto ask = [&] {
+        source.sorting(engine_.store_.sortingLink(id_), [&](const std::vector<Sorted> &places, const std::string &link) {
+            const auto held = engine_.store_.hold();
+            const std::vector<Mail> changed = engine_.store_.sorted(id_, places, link);
+            if (!changed.empty()) engine_.emit(mailsEvent(changed));
+        });
+    };
+    try {
+        try {
+            ask();
+        } catch (const NetError &error) {
+            if (error.code != "gone") throw;
+            engine_.store_.forgetSorting(id_); // the server no longer knows where we were
+            ask();
+        }
+    } catch (const NetError &) {
+    } catch (const std::exception &) {
+    } catch (const winrt::hresult_error &) {
+    }
 }
 
 void PlannerSync::urgent(const std::string &kind, Work work, Failed failed) {
@@ -194,6 +224,7 @@ bool PlannerSync::sync() {
         if (blocked) break;
     }
     setStatus(failures_.empty() ? "ready" : "error");
+    if (sorts_ && !blocked) sort(*source);
     return !blocked;
 }
 

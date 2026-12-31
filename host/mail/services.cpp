@@ -110,14 +110,16 @@ namespace {
     protected:
         std::string at(const char *what) const { return access_->provider().address(what); }
 
-        JsonObject get(const std::string &address, const std::string &prefer = {}) { return call("GET", address, nullptr, prefer); }
+        JsonObject get(const std::string &address, const std::string &prefer = {}, const char *resource = "data") {
+            return call("GET", address, nullptr, prefer, {}, resource);
+        }
 
         JsonObject call(const std::string &method, const std::string &address, const JsonObject &body, const std::string &prefer = {},
-                        const std::string &match = {}) {
+                        const std::string &match = {}, const char *resource = "data") {
             const Url url = Url::parse(address);
             const std::string data = body ? winrt::to_string(body.Stringify()) : std::string();
             for (bool again = false;; again = true) {
-                const std::string token = access_->token(stop_, "data");
+                const std::string token = access_->token(stop_, resource);
                 Http::Headers headers{{"Authorization", "Bearer " + token}, {"Accept", "application/json"}};
                 if (!prefer.empty()) headers["Prefer"] = prefer;
                 if (body) headers["Content-Type"] = "application/json; charset=utf-8";
@@ -358,6 +360,32 @@ namespace {
             put(body, L"automaticRepliesSetting", setting);
             call("PATCH", at("graph") + "/me/mailboxSettings", body);
             return true;
+        }
+
+        void sorting(const std::string &link, const SortedPage &page) override {
+            const std::string start = at("graph") + "/me/mailFolders/inbox/messages/delta?$select=internetMessageId,inferenceClassification";
+            const std::string origin = Url::parse(start).origin();
+            std::string address = link.empty() ? start : link;
+            for (int count = 0; count < kMostPages; ++count) { // the next round goes on where this one stopped
+                // The token does not go anywhere else.
+                if (Url::parse(address).origin() != origin) throw NetError("protocol", "the next page is somewhere else");
+                const JsonObject json = get(address, "odata.maxpagesize=500", "sorting");
+                std::vector<Sorted> places;
+                each(array(json, L"value"), [&](const JsonObject &entry) {
+                    Sorted one;
+                    one.remote = string(entry, L"id");
+                    one.messageId = text::clean(string(entry, L"internetMessageId"));
+                    const std::string place = string(entry, L"inferenceClassification");
+                    one.place = place == "focused" ? 1 : place == "other" ? 2 : 0;
+                    one.gone = entry.HasKey(L"@removed");
+                    if (!one.remote.empty()) places.push_back(std::move(one));
+                });
+                const std::string next = string(json, L"@odata.nextLink");
+                address = next.empty() ? string(json, L"@odata.deltaLink") : next;
+                if (address.empty()) throw NetError("protocol", "the server did not say how to go on");
+                page(places, address);
+                if (next.empty()) return;
+            }
         }
 
     private:

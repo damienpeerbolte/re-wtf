@@ -12,7 +12,7 @@ namespace {
                R"(,"unread":)" + text::json(mail.unread) + R"(,"flagged":)" + text::json(mail.flagged) +
                R"(,"pinned":)" + text::json(mail.pinned) + R"(,"toMe":)" + text::json(mail.toMe) +
                R"(,"attachments":)" + text::json(mail.attachments) +
-               R"(,"bulk":)" + text::json(mail.bulk) + R"(,"labels":)" + text::json(mail.labels) +
+               R"(,"bulk":)" + text::json(mail.bulk) + R"(,"inference":)" + std::to_string(mail.inference) + R"(,"labels":)" + text::json(mail.labels) +
                R"(,"snoozed":)" + std::to_string(mail.snoozed) + R"(,"thread":)" + std::to_string(mail.thread) + "}";
     }
 

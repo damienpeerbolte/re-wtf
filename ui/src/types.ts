@@ -27,6 +27,7 @@ export type AccountConfig = {
   signature?: number; // snippet ids; absent is none
   signatureReply?: number;
   parts?: Part[]; // what comes along besides mail; absent is nothing
+  focusedInbox?: boolean; // Microsoft only; absent: as the mailbox itself seems to do
   signIn?: {provider: SignInProvider; client: string}; // instead of a password
   caldav?: string;
   carddav?: string;
@@ -139,6 +140,7 @@ export type Mail = {
   toMe: boolean;
   attachments: boolean;
   snoozed: number; // above 0: hidden until then; below 0: came back at that time
+  inference: 0 | 1 | 2; // where Microsoft put it: 1 Focused, 2 Other, 0 unknown
   bulk: boolean; // sent to many: newsletters, notifications
   labels: string; // category keywords, separated by spaces; may hold ones we do not know
   thread: number; // the conversation; 0 when not worked out yet

@@ -61,6 +61,7 @@ struct Mail {
     bool bulk = false; // sent by a machine or to a list
     bool deleted = false; // the user deleted it for good, the server does not know yet
     int64_t snoozed = 0; // hidden until this time; below zero: it came back at that time
+    int inference = 0; // what Microsoft made of it: 1 focused, 2 other, 0 unknown
     bool known = false; // not stored: add() found that we moved it here ourselves
     std::vector<Part> parts;
 };
@@ -100,6 +101,14 @@ struct Category {
 struct SenderChoice {
     std::string address;
     bool focused = false;
+};
+
+// Where Microsoft put a mail in the inbox.
+struct Sorted {
+    std::string remote; // its id there
+    std::string messageId; // empty: as before
+    int place = 0; // like Mail::inference
+    bool gone = false;
 };
 
 // A calendar, address book or task list.
@@ -203,6 +212,12 @@ public:
 
     std::vector<SenderChoice> focusSenders();
     void setFocus(const std::string &address, bool focused);
+
+    // Where the next question about Focused and Other goes on; empty from the start.
+    std::string sortingLink(int64_t account);
+    void forgetSorting(int64_t account);
+    // Stores a page of answers. Gives the mail that is sorted differently now.
+    std::vector<Mail> sorted(int64_t account, const std::vector<Sorted> &places, const std::string &link);
 
     std::vector<Collection> collections(int64_t account);
     // Makes the list of one kind equal to the server's. Known ones keep their id, version and items.

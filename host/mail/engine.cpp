@@ -145,6 +145,12 @@ void Engine::post(Queue &queue, std::function<void()> work) {
     changed_.notify_all();
 }
 
+void Engine::sortSoon(int64_t account) {
+    post(quick_, [this, account] {
+        if (const auto planner = planners_.find(account); planner != planners_.end()) planner->second->sortSoon();
+    });
+}
+
 void Engine::serve(Queue &queue) {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     for (;;) {
